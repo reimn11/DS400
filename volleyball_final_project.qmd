@@ -1,0 +1,593 @@
+---
+title: "What Wins Volleyball Matches? Men vs. Women in NCAA Division I"
+subtitle: "DS 400 Bayesian Statistics – Final Project"
+author: "Rei Miyashiro Nakaima"
+date: today
+format:
+  html:
+    toc: true
+    toc-depth: 2
+    number-sections: true
+    code-fold: true
+    code-summary: "Show code"
+    embed-resources: true
+    fig-width: 7
+    fig-height: 4.5
+execute:
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+library(tidyverse)
+library(rstanarm)
+library(bayesplot)
+library(loo)
+library(knitr)
+
+options(mc.cores = parallel::detectCores())
+theme_set(theme_minimal(base_size = 12))
+gender_colors <- c(women = "#1b9e77", men = "#d95f02")
+```
+
+# Introduction
+
+In volleyball, coaches and players often say "hit efficiently" or "don't miss your serves." But how much does each skill actually change a team's chance of winning? And does the answer depend on whether it is a men's or a women's match? The men's game is played with a higher net and more aggressive jump serves, while the women's game tends to have longer rallies. So it seems reasonable that different skills could matter more in each game.
+
+This project uses a **Bayesian logistic regression** to estimate how much each skill changes a team's probability of winning a match. It also estimates how strongly the data support the idea that these effects differ between men and women.
+
+# Research question
+
+> In NCAA Division I volleyball during the 2024 season (women's: fall 2024; men's: spring 2025), how do a team's hitting percentage, service aces, service errors, blocks, and digs, each measured relative to its opponent, affect its probability of winning a match? And do those effects differ between men's and women's volleyball?
+
+I test two specific hypotheses with posterior probabilities:
+
+1. **Service errors:** Men's teams serve more aggressively, so each extra service error should hurt a men's team **less** than it hurts a women's team.
+2. **Digs:** Women's rallies tend to last longer, so digs should matter **more** in the women's game than in the men's game.
+
+*(My proposal also listed reception errors. The "Exploring the data" section explains why they were combined with aces.)*
+
+# Data
+
+## Source
+
+The data are team box scores for every match, published by the NCAA at <https://stats.ncaa.org>. I did not scrape the NCAA site myself. The `ncaavolleyballr` R package (Stevens, 2026) has already scraped these pages and shares them as CSV files on GitHub, one file per sport, division, and season.
+
+| File | Gender | Season | Format |
+|---|---|---|---|
+| `wvb_teammatch_div1_2024.csv` | Women | Fall 2024 | .csv |
+| `mvb_teammatch_div1_2024.csv` | Men | Spring 2025 | .csv |
+
+: Data files used {#tbl-files}
+
+Each row is **one team's statistics in one match**, so every match appears twice: once from each team's side.
+
+```{r}
+#| label: load-data
+base_url <- "https://media.githubusercontent.com/media/JeffreyRStevens/ncaavolleyballr/refs/heads/main/data-csv/"
+
+wvb_raw <- read_csv(paste0(base_url, "wvb_teammatch_div1_2024.csv"), show_col_types = FALSE)
+mvb_raw <- read_csv(paste0(base_url, "mvb_teammatch_div1_2024.csv"), show_col_types = FALSE)
+```
+
+The women's file has `r format(nrow(wvb_raw), big.mark = ",")` rows from `r n_distinct(wvb_raw$Team)` teams. The men's file has `r format(nrow(mvb_raw), big.mark = ",")` rows from `r n_distinct(mvb_raw$Team)` teams. There are far fewer men's teams because far fewer colleges sponsor men's volleyball.
+
+## Variables
+
+| Variable in data | Meaning | How I use it |
+|---|---|---|
+| `Result` | Win/loss and set score, e.g. "W 3-1" | Outcome (`win` = 1 or 0) and number of sets played |
+| `Hit Pct` | Hitting percentage = (kills − attack errors) / total attacks | Team − opponent difference |
+| `Aces` | Serves that score a point directly | Team − opponent difference, per set |
+| `SErr` | Service errors (serve into the net or out of bounds) | Team − opponent difference, per set |
+| `Block Solos`, `Block Assists` | Blocks by one player, or shared by two or three players | Team blocks = solos + 0.5 × assists (NCAA definition), difference per set |
+| `Digs` | Successful defensive passes of an opponent's attack | Team − opponent difference, per set |
+| `Team`, `Opponent`, `Date` | Who played whom, and when | Used to pair each team with its opponent |
+
+: Variables used in the analysis {#tbl-vars}
+
+## Cleaning and filtering
+
+I made five cleaning decisions:
+
+1. **Remove canceled and postponed matches.** `Result` contains "Canceled" or "Ppd" for these, and they have no statistics.
+2. **Fill blanks with 0.** In `Aces`, `SErr`, `RErr`, `Block Solos`, and `Block Assists`, the smallest recorded value is 1 and there are no 0s. So a blank means the team had zero of that stat, not that the value is unknown.
+3. **Clean the opponent names.** The `Opponent` column contains extra text, such as "@ Temple" (away game), "#8 Fort Valley St." (ranking), or "Ole Miss @Omaha, NE (2024 NCAA ... Championship)" (neutral site and tournament). I strip the "@" and the ranking, then match the text to the **longest team name in the data that it starts with**. This keeps names such as "Miami (OH)" intact.
+4. **Pair each team with its opponent.** I join each row to the opponent's row from the same date. Matches against teams outside the data (for example, non-Division I schools) drop out here, because they have no opponent row.
+5. **Keep one row per match.** Each match appears twice (once from each side), and the two rows are mirror images. Keeping both would double-count every match. I randomly keep one side (with a fixed seed), so about half the rows are wins and half are losses.
+
+```{r}
+#| label: clean-data
+clean_side <- function(d, gender_label) {
+  teams <- unique(d$Team)
+  teams_long_first <- teams[order(-nchar(teams))]
+
+  # Find the longest team name that the opponent text starts with
+  match_team <- function(x) {
+    ok <- startsWith(x, teams_long_first) &
+      (nchar(x) == nchar(teams_long_first) |
+         str_sub(x, nchar(teams_long_first) + 1, nchar(teams_long_first) + 1) == " ")
+    if (any(ok)) teams_long_first[ok][1] else NA_character_
+  }
+
+  d |>
+    filter(str_detect(Result, "^[WL] \\d-\\d")) |>                       # step 1
+    mutate(opp_text = Opponent |> str_remove("^@\\s*") |> str_remove("^#\\d+\\s+"),
+           opp = map_chr(opp_text, match_team),                          # step 3
+           gender = gender_label) |>
+    filter(!is.na(opp), !is.na(Kills))
+}
+
+team_rows <- bind_rows(clean_side(wvb_raw, "women"), clean_side(mvb_raw, "men")) |>
+  mutate(
+    sets   = as.numeric(str_extract(Result, "(?<=^[WL] )\\d")) +
+             as.numeric(str_extract(Result, "(?<=-)\\d")),
+    across(c(Aces, SErr, RErr, `Block Solos`, `Block Assists`), ~ replace_na(.x, 0)),  # step 2
+    blocks = `Block Solos` + 0.5 * `Block Assists`,
+    win    = as.integer(substr(Result, 1, 1) == "W")
+  ) |>
+  select(gender, Date, Team, opp, win, sets,
+         hit = `Hit Pct`, aces = Aces, serr = SErr, rerr = RErr, blocks, digs = Digs)
+
+matches_both_sides <- team_rows |>
+  inner_join(team_rows |> select(gender, Date, Team, opp, hit:digs),       # step 4
+             by = c("gender", "Date", "Team" = "opp", "opp" = "Team"),
+             suffix = c("", "_opp")) |>
+  mutate(
+    hit_diff   = hit - hit_opp,                    # already a rate
+    ace_diff   = (aces   - aces_opp)   / sets,
+    serr_diff  = (serr   - serr_opp)   / sets,
+    rerr_diff  = (rerr   - rerr_opp)   / sets,
+    block_diff = (blocks - blocks_opp) / sets,
+    dig_diff   = (digs   - digs_opp)   / sets,
+    match_id   = paste(gender, Date, pmin(Team, opp), pmax(Team, opp))
+  )
+
+set.seed(400)
+vb <- matches_both_sides |>                                                # step 5
+  group_by(match_id) |>
+  slice_sample(n = 1) |>
+  ungroup() |>
+  drop_na(hit_diff:dig_diff) |>
+  mutate(men = as.integer(gender == "men"))
+
+vb |>
+  count(gender, win) |>
+  pivot_wider(names_from = win, values_from = n, names_prefix = "win_") |>
+  mutate(matches = win_0 + win_1) |>
+  select(Gender = gender, Matches = matches, `Rows that are wins` = win_1, `Rows that are losses` = win_0) |>
+  kable(caption = "Final analysis data: one row per match")
+```
+
+The final data set has **`r format(nrow(vb), big.mark = ",")` matches**: `r format(sum(vb$men == 0), big.mark = ",")` women's and `r sum(vb$men == 1)` men's. The men's sample is about one seventh the size of the women's, so I expect the men's estimates to be less certain.
+
+### Why the predictors are differences and per set
+
+- **Team − opponent difference.** Volleyball is head-to-head. Hitting .300 is great against a strong opponent but ordinary if the opponent hits .350. The difference measures who won each part of the game.
+- **Per set.** A 5-set match naturally has more aces, errors, and digs than a 3-set match. Dividing by the number of sets keeps match length from distorting the comparison. Hitting percentage is already a rate, so it is not divided.
+
+## Exploring the data
+
+### A warning sign: winners make *more* service errors
+
+```{r}
+#| label: tbl-winners-losers
+#| tbl-cap: "Average raw (not differenced) stats per match, by result. Winners make slightly more service errors."
+team_rows |>
+  mutate(Result = if_else(win == 1, "Win", "Loss")) |>
+  group_by(Gender = gender, Result) |>
+  summarise(`Hit Pct` = mean(hit, na.rm = TRUE), Aces = mean(aces), `Service errors` = mean(serr),
+            Blocks = mean(blocks), Digs = mean(digs, na.rm = TRUE), .groups = "drop") |>
+  kable(digits = 3)
+```
+
+@tbl-winners-losers shows something surprising. In both genders, **winning teams make slightly more service errors than losing teams**. That does not mean service errors help you win. Winning teams score more points, and you only serve after you win a point, so winners simply serve more often. This is why I do not use raw counts. The model uses differences from the opponent and includes the other skills at the same time, so each effect is measured with the rest of the match held constant.
+
+The table also supports Hypothesis 1: men commit about twice as many service errors per match as women, which fits the idea of a riskier, more aggressive serving style.
+
+### Aces and reception errors are almost the same statistic
+
+```{r}
+#| label: fig-corr
+#| fig-cap: "Correlations between the per-set difference variables (all matches). Ace difference and reception-error difference are almost perfectly opposite (r = -0.96)."
+vb |>
+  select(Hitting = hit_diff, Aces = ace_diff, `Service err.` = serr_diff,
+         `Reception err.` = rerr_diff, Blocks = block_diff, Digs = dig_diff) |>
+  cor() |>
+  as.data.frame() |>
+  rownames_to_column("var1") |>
+  pivot_longer(-var1, names_to = "var2", values_to = "r") |>
+  mutate(across(c(var1, var2), ~ factor(.x, levels = c("Hitting", "Aces", "Service err.", "Reception err.", "Blocks", "Digs")))) |>
+  ggplot(aes(var1, var2, fill = r)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = sprintf("%.2f", r)), size = 3.5) +
+  scale_fill_gradient2(low = "#2166ac", mid = "white", high = "#b2182b", limits = c(-1, 1)) +
+  labs(x = NULL, y = NULL, fill = "r") +
+  theme(axis.text.x = element_text(angle = 30, hjust = 1))
+```
+
+@fig-corr shows why I removed reception errors from the model. In NCAA scoring, **an ace for one team is recorded as a reception error for the other team**. So "my aces minus your aces" and "my reception errors minus your reception errors" carry almost the same information, in opposite directions (r = `r round(cor(vb$ace_diff, vb$rerr_diff), 2)`). If both are in a regression, the model cannot tell their effects apart. I keep **ace difference**, which already captures the serve-and-pass battle from both sides. The other correlations are moderate (the largest is between hitting and digs), which is acceptable.
+
+### Distribution of the key predictor
+
+```{r}
+#| label: fig-hit-diff
+#| fig-cap: "Hitting-percentage difference (team minus opponent), colored by match result. Wins and losses separate almost completely around zero."
+vb |>
+  mutate(Result = if_else(win == 1, "Win", "Loss")) |>
+  ggplot(aes(hit_diff, fill = Result)) +
+  geom_histogram(bins = 50, alpha = 0.7, position = "identity") +
+  facet_wrap(~ gender, scales = "free_y") +
+  scale_fill_manual(values = c(Loss = "grey60", Win = "#2c7fb8")) +
+  labs(x = "Hitting percentage difference (team - opponent)", y = "Matches", fill = NULL)
+```
+
+@fig-hit-diff shows that the team that hits more efficiently almost always wins. So I expect hitting difference to be by far the strongest predictor. The more interesting question is what *else* matters once hitting is accounted for.
+
+# Model
+
+## Why Bayesian logistic regression?
+
+The outcome is binary (win = 1, loss = 0), so I use **logistic regression**. It models the log-odds of winning as a linear function of the predictors. I fit it in a Bayesian way with `rstanarm::stan_glm()`. This gives a full **posterior distribution** for every effect, not just one point estimate. From those posteriors I can directly state the **probability that a hypothesis is true**, such as "the probability that service errors hurt men less than women."
+
+## Model specification
+
+All five predictors are **standardized** (mean 0, SD 1, using all matches), so their effects are on the same scale: the change in log-odds of winning for a one-standard-deviation advantage over the opponent.
+
+$$
+\begin{aligned}
+\text{win}_i &\sim \text{Bernoulli}(p_i) \\
+\text{logit}(p_i) &= \beta_0 + \beta_1\,\text{hit}_i + \beta_2\,\text{ace}_i + \beta_3\,\text{serr}_i + \beta_4\,\text{block}_i + \beta_5\,\text{dig}_i \\
+&\quad + \gamma_0\,\text{men}_i + \gamma_1\,\text{men}_i\,\text{hit}_i + \gamma_2\,\text{men}_i\,\text{ace}_i + \gamma_3\,\text{men}_i\,\text{serr}_i + \gamma_4\,\text{men}_i\,\text{block}_i + \gamma_5\,\text{men}_i\,\text{dig}_i
+\end{aligned}
+$$
+
+- The **$\beta$** coefficients are the effects in **women's** matches (where men = 0).
+- The **$\gamma$** coefficients are how much each effect **changes for men**. The men's effect of a stat is $\beta + \gamma$.
+- **Hypothesis 1** (service errors hurt men less): $\gamma_3 > 0$. The women's effect $\beta_3$ is negative, and a positive $\gamma_3$ makes the men's effect closer to zero.
+- **Hypothesis 2** (digs matter more for women): $\gamma_5 < 0$.
+
+## Priors and why I chose them
+
+- **Slopes ($\beta$, $\gamma$): Normal(0, 1).** The prior is centered at 0, so it does not favor positive or negative effects. With an SD of 1, about 95% of the prior mass is between −2 and +2 log-odds. A coefficient of 2 would mean a 1-SD advantage multiplies the odds of winning by about 7.4 (e²). So the prior says "large effects are possible, but extreme effects are unlikely." It is **weakly informative**: it keeps the estimates stable, especially for the smaller men's sample, but with thousands of matches the data should dominate.
+- **Intercept ($\beta_0$): Normal(0, 1).** Log-odds of 0 equals a 50% win probability. When both teams are even on every stat, there is no reason before seeing the data to expect either side to win, and the side kept in each row was chosen at random.
+
+```{r}
+#| label: standardize
+pred_vars <- c("hit_diff", "ace_diff", "serr_diff", "block_diff", "dig_diff")
+pred_sd <- vb |> summarise(across(all_of(pred_vars), sd))
+
+vb <- vb |>
+  mutate(across(all_of(pred_vars), ~ (.x - mean(.x)) / sd(.x), .names = "{.col}_z"))
+
+model_formula <- win ~ (hit_diff_z + ace_diff_z + serr_diff_z + block_diff_z + dig_diff_z) * men
+```
+
+## Prior predictive check
+
+Before using the data, I simulated win probabilities from the priors alone. This checks that the priors make sensible predictions.
+
+```{r}
+#| label: prior-predictive
+#| cache: true
+prior_fit <- stan_glm(model_formula, data = vb, family = binomial(link = "logit"),
+                      prior = normal(0, 1), prior_intercept = normal(0, 1),
+                      prior_PD = TRUE, seed = 400, refresh = 0)
+prior_probs <- posterior_epred(prior_fit, draws = 200)
+```
+
+```{r}
+#| label: fig-prior-pred
+#| fig-cap: "Win probabilities predicted by the priors alone (200 draws × all matches). They cover the whole 0-1 range, without piling up at exactly 0 or 1."
+tibble(p = as.vector(prior_probs)) |>
+  ggplot(aes(p)) +
+  geom_histogram(bins = 40, fill = "grey55") +
+  labs(x = "Prior predicted probability of winning", y = "Count")
+```
+
+@fig-prior-pred shows that before seeing the data, the model considers almost any win probability plausible. Only `r round(100 * mean(prior_probs < 0.01 | prior_probs > 0.99), 1)`% of the prior predictions are below 1% or above 99%. So the priors are not forcing extreme or overconfident predictions. They leave the conclusions to the data.
+
+## Fitting the model
+
+I fit the model with 4 MCMC chains of 2,000 iterations each (1,000 warm-up). This gives 4,000 posterior draws.
+
+```{r}
+#| label: fit-model
+#| cache: true
+fit <- stan_glm(model_formula, data = vb, family = binomial(link = "logit"),
+                prior = normal(0, 1), prior_intercept = normal(0, 1),
+                seed = 400, refresh = 0)
+```
+
+# Checking the model
+
+## MCMC convergence
+
+```{r}
+#| label: tbl-diagnostics
+#| tbl-cap: "Convergence diagnostics. R-hat values near 1.00 and large effective sample sizes mean the chains agree and the posterior is well estimated."
+diag_tbl <- as.data.frame(summary(fit)) |>
+  rownames_to_column("Parameter") |>
+  filter(!Parameter %in% c("mean_PPD", "log-posterior")) |>
+  select(Parameter, `Posterior mean` = mean, `R-hat` = Rhat, `Effective sample size` = n_eff)
+kable(diag_tbl, digits = 3)
+```
+
+Every R-hat is at most `r sprintf("%.3f", max(diag_tbl[["R-hat"]]))`, below the usual 1.01 threshold. The smallest effective sample size is `r round(min(diag_tbl[["Effective sample size"]]))`, well above a few hundred. So the four chains agree with each other, and the posterior is estimated precisely.
+
+```{r}
+#| label: fig-trace
+#| fig-cap: "Trace plots for the service-error effects. The four chains overlap like 'fuzzy caterpillars,' which shows good mixing."
+mcmc_trace(as.array(fit), pars = c("serr_diff_z", "serr_diff_z:men", "dig_diff_z:men"))
+```
+
+## Posterior predictive check
+
+If the model fits well, data simulated from it should look like the real data. @fig-ppc compares the observed win rate for each gender with the win rates in data sets simulated from the posterior.
+
+```{r}
+#| label: fig-ppc
+#| fig-cap: "Posterior predictive check: the observed win rate (dark line) falls in the middle of the win rates from simulated data sets (histogram), for both genders."
+ppc_stat_grouped(y = vb$win, yrep = posterior_predict(fit, draws = 1000),
+                 group = vb$gender, stat = "mean", binwidth = 0.004) +
+  labs(x = "Proportion of rows that are wins")
+```
+
+```{r}
+#| label: fig-calibration
+#| fig-cap: "Calibration: matches grouped by predicted win probability. Points close to the diagonal mean that when the model says 70%, teams really win about 70% of the time."
+vb |>
+  mutate(pred = colMeans(posterior_epred(fit)),
+         bin = cut(pred, breaks = seq(0, 1, 0.1), include.lowest = TRUE)) |>
+  group_by(gender, bin) |>
+  summarise(pred = mean(pred), observed = mean(win), n = n(), .groups = "drop") |>
+  ggplot(aes(pred, observed, color = gender, size = n)) +
+  geom_abline(linetype = "dashed", color = "grey50") +
+  geom_point(alpha = 0.8) +
+  scale_color_manual(values = gender_colors) +
+  coord_equal(xlim = c(0, 1), ylim = c(0, 1)) +
+  labs(x = "Predicted win probability", y = "Observed win rate", color = NULL, size = "Matches")
+```
+
+```{r}
+#| label: accuracy
+pred_class <- as.integer(colMeans(posterior_epred(fit)) > 0.5)
+acc_by_gender <- vb |> mutate(correct = pred_class == win) |> group_by(gender) |> summarise(acc = mean(correct))
+```
+
+The observed win rates sit in the middle of the simulated ones (@fig-ppc), and the calibration points lie close to the diagonal (@fig-calibration). The model classifies `r round(100 * mean(pred_class == vb$win), 1)`% of matches correctly (women: `r round(100 * acc_by_gender$acc[acc_by_gender$gender == "women"], 1)`%, men: `r round(100 * acc_by_gender$acc[acc_by_gender$gender == "men"], 1)`%). Accuracy is this high mainly because the box-score stats describe how the match actually went.
+
+# Results
+
+## Effect of each skill, for women and men
+
+```{r}
+#| label: effects
+post <- as.data.frame(fit)
+stats_lookup <- tibble(
+  term  = c("hit_diff_z", "ace_diff_z", "serr_diff_z", "block_diff_z", "dig_diff_z"),
+  Skill = c("Hitting %", "Aces", "Service errors", "Blocks", "Digs")
+)
+
+effect_draws <- stats_lookup |>
+  mutate(draws = map(term, \(t) tibble(women = post[[t]],
+                                      men   = post[[t]] + post[[paste0(t, ":men")]],
+                                      diff  = post[[paste0(t, ":men")]]))) |>
+  unnest(draws)
+
+effects_long <- effect_draws |>
+  pivot_longer(c(women, men), names_to = "gender", values_to = "beta")
+
+ci <- function(x) sprintf("%.2f [%.2f, %.2f]", median(x), quantile(x, 0.025), quantile(x, 0.975))
+```
+
+```{r}
+#| label: tbl-effects
+#| tbl-cap: "Posterior median odds ratio [95% credible interval] for a 1-SD advantage over the opponent. Above 1 = raises the odds of winning; below 1 = lowers them. The last column is the posterior probability that the effect is larger (more positive) for men than for women."
+effect_draws |>
+  group_by(Skill) |>
+  summarise(`1 SD equals` = NA_character_,
+            `Women: odds ratio` = ci(exp(women)),
+            `Men: odds ratio`   = ci(exp(men)),
+            `P(men > women)`    = sprintf("%.2f", mean(diff > 0)), .groups = "drop") |>
+  mutate(`1 SD equals` = c(Aces = sprintf("%.2f aces per set", pred_sd$ace_diff),
+                           Blocks = sprintf("%.2f blocks per set", pred_sd$block_diff),
+                           Digs = sprintf("%.2f digs per set", pred_sd$dig_diff),
+                           `Hitting %` = sprintf("%.3f hitting %%", pred_sd$hit_diff),
+                           `Service errors` = sprintf("%.2f errors per set", pred_sd$serr_diff))[Skill]) |>
+  arrange(match(Skill, stats_lookup$Skill)) |>
+  kable()
+```
+
+```{r}
+#| label: fig-effects
+#| fig-cap: "Posterior distributions of each effect (log-odds per 1-SD advantage), for women and men. Points are medians; thick and thin bars are 50% and 95% credible intervals. Hitting is on its own panel because its effect is much larger."
+effects_long |>
+  group_by(Skill, gender) |>
+  summarise(med = median(beta),
+            lo95 = quantile(beta, 0.025), hi95 = quantile(beta, 0.975),
+            lo50 = quantile(beta, 0.25),  hi50 = quantile(beta, 0.75), .groups = "drop") |>
+  mutate(panel = if_else(Skill == "Hitting %", "Hitting %", "Other skills"),
+         Skill = factor(Skill, levels = rev(stats_lookup$Skill))) |>
+  ggplot(aes(med, Skill, color = gender)) +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "grey50") +
+  geom_linerange(aes(xmin = lo95, xmax = hi95), position = position_dodge(0.5), linewidth = 0.6) +
+  geom_linerange(aes(xmin = lo50, xmax = hi50), position = position_dodge(0.5), linewidth = 2) +
+  geom_point(position = position_dodge(0.5), size = 2.5) +
+  facet_wrap(~ panel, scales = "free") +
+  scale_color_manual(values = gender_colors) +
+  labs(x = "Change in log-odds of winning per 1-SD advantage", y = NULL, color = NULL)
+```
+
+**How to read these results** (@tbl-effects, @fig-effects):
+
+```{r}
+#| label: inline-numbers
+med_or <- function(skill, g) exp(median(effects_long$beta[effects_long$Skill == skill & effects_long$gender == g]))
+p_women_neg <- function(skill) mean(effect_draws$women[effect_draws$Skill == skill] < 0)
+```
+
+- **Hitting percentage is by far the most important skill.** A 1-SD hitting advantage (about `r sprintf("%.3f", pred_sd$hit_diff)`, for example .300 vs. .140) multiplies the odds of winning by about `r round(med_or("Hitting %", "women"))` for women and `r round(med_or("Hitting %", "men"))` for men. That number looks huge because 1 SD is a big gap in hitting. On a smaller scale, every **.050 of hitting advantage** multiplies the odds of winning by about `r sprintf("%.1f", exp(median(post$hit_diff_z) * 0.05 / pred_sd$hit_diff))` (women). Either way, the effect is far beyond the "about 7 times per SD" that my prior considered unlikely. With thousands of matches, the data easily overrode the prior. The prior sensitivity check at the end of this section confirms that the prior choice does not change the conclusions.
+- **Aces help, and service errors hurt, by similar amounts for both genders.** With the other skills held constant, a 1-SD ace advantage multiplies the odds of winning by about `r sprintf("%.1f", med_or("Aces", "women"))`. A 1-SD service-error disadvantage cuts the odds to about `r sprintf("%.2f", med_or("Service errors", "women"))` times (women) and `r sprintf("%.2f", med_or("Service errors", "men"))` times (men). The posterior probability that service errors hurt women's teams is `r sprintf("%.3f", p_women_neg("Service errors"))`. **This reverses the raw comparison in @tbl-winners-losers**: once we compare against the opponent and hold the other skills constant, service errors clearly cost matches.
+- **Blocks and digs have small effects once hitting is accounted for.** Blocking even comes out slightly negative. This is not saying that blocks are bad. A block already lowers the opponent's hitting percentage, which is in the model, so the block coefficient only measures what blocks add *beyond* that. Digs work the same way: a good dig keeps the rally alive, but the point is usually won through the attack that follows.
+
+## Testing the two hypotheses
+
+```{r}
+#| label: hypotheses
+g_serr <- post[["serr_diff_z:men"]]
+g_dig  <- post[["dig_diff_z:men"]]
+g_hit  <- post[["hit_diff_z:men"]]
+```
+
+```{r}
+#| label: tbl-hypotheses
+#| tbl-cap: "Posterior probabilities for the two hypotheses."
+tibble(
+  Hypothesis = c("H1: Service errors hurt men LESS than women (gamma_3 > 0)",
+                 "H2: Digs matter MORE for women than men (gamma_5 < 0)"),
+  `Posterior median of gamma [95% CrI]` = c(ci(g_serr), ci(g_dig)),
+  `Posterior probability` = sprintf("%.2f", c(mean(g_serr > 0), mean(g_dig < 0)))
+) |>
+  kable()
+```
+
+```{r}
+#| label: fig-hypotheses
+#| fig-cap: "Posterior distributions of the two gender differences tested by the hypotheses. The shaded part is the region where the hypothesis is true; its area is the posterior probability."
+tibble(`H1: service errors (gamma_3)` = g_serr, `H2: digs (gamma_5)` = g_dig) |>
+  pivot_longer(everything()) |>
+  ggplot(aes(value)) +
+  geom_density(fill = "grey85", color = "grey40") +
+  geom_area(data = \(d) {
+              dens <- d |> group_by(name) |> reframe(x = density(value)$x, y = density(value)$y)
+              dens |> filter((name == "H1: service errors (gamma_3)" & x > 0) | (name == "H2: digs (gamma_5)" & x < 0))
+            },
+            aes(x, y), fill = "#d95f02", alpha = 0.6) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  facet_wrap(~ name, scales = "free") +
+  labs(x = "Men's effect minus women's effect (log-odds per 1 SD)", y = "Posterior density")
+```
+
+- **Hypothesis 1 (service errors hurt men less): not supported.** The posterior probability is only `r sprintf("%.2f", mean(g_serr > 0))`, not far from a coin flip, and the 95% credible interval for $\gamma_3$ is centered almost exactly on zero. Men make about twice as many service errors, but **each** service error (relative to the opponent) costs about the same in both games.
+- **Hypothesis 2 (digs matter more for women): not supported, and the evidence leans the other way.** The posterior probability is only `r sprintf("%.2f", mean(g_dig < 0))`. That means there is a `r round(100 * mean(g_dig > 0))`% probability that digs matter *more* for men. The credible interval is wide, though, so this is weak evidence either way.
+- **The only fairly clear gender difference is in hitting.** There is a `r round(100 * mean(g_hit < 0))`% posterior probability that a 1-SD hitting advantage matters less for men. One possible reason is that hitting percentages are more spread out in the men's game (@fig-hit-diff), so men's matches have more lopsided hitting gaps, and each extra unit of advantage adds less.
+
+## Predicted win probability for service errors
+
+@fig-serr-curve shows what the service-error result means in practice. It plots the predicted probability of winning as a team's service-error difference changes, with every other skill held equal to the opponent's.
+
+```{r}
+#| label: fig-serr-curve
+#| fig-cap: "Predicted win probability vs. service-error difference per set (all other skills even). Lines are posterior medians and ribbons are 95% credible intervals. The men's and women's curves almost overlap."
+serr_grid <- expand_grid(serr_raw = seq(-3, 3, by = 0.1), men = c(0, 1)) |>
+  mutate(hit_diff_z   = (0 - mean(vb$hit_diff))   / pred_sd$hit_diff,    # raw difference = 0 (even)
+         ace_diff_z   = (0 - mean(vb$ace_diff))   / pred_sd$ace_diff,
+         block_diff_z = (0 - mean(vb$block_diff)) / pred_sd$block_diff,
+         dig_diff_z   = (0 - mean(vb$dig_diff))   / pred_sd$dig_diff,
+         serr_diff_z  = (serr_raw - mean(vb$serr_diff)) / pred_sd$serr_diff)
+serr_pred <- posterior_epred(fit, newdata = serr_grid)
+serr_grid |>
+  mutate(med = apply(serr_pred, 2, median),
+         lo = apply(serr_pred, 2, quantile, 0.025),
+         hi = apply(serr_pred, 2, quantile, 0.975),
+         gender = if_else(men == 1, "men", "women")) |>
+  ggplot(aes(serr_raw, med, color = gender, fill = gender)) +
+  geom_ribbon(aes(ymin = lo, ymax = hi), alpha = 0.2, color = NA) +
+  geom_line(linewidth = 1) +
+  scale_color_manual(values = gender_colors) +
+  scale_fill_manual(values = gender_colors) +
+  scale_y_continuous(labels = scales::percent) +
+  labs(x = "Service errors per set, team minus opponent", y = "Predicted win probability",
+       color = NULL, fill = NULL)
+```
+
+```{r}
+#| label: serr-example
+ex <- serr_grid |> mutate(med = apply(serr_pred, 2, median)) |>
+  filter(abs(serr_raw - 2) < 1e-9 | abs(serr_raw) < 1e-9)
+p0 <- ex$med[ex$serr_raw == 0 & ex$men == 0]
+p2w <- ex$med[abs(ex$serr_raw - 2) < 1e-9 & ex$men == 0]
+p2m <- ex$med[abs(ex$serr_raw - 2) < 1e-9 & ex$men == 1]
+```
+
+For example, a team that is even with its opponent in everything else but misses **2 more serves per set** sees its predicted win probability drop from about `r round(100 * p0)`% to about `r round(100 * p2w)`% (women) or `r round(100 * p2m)`% (men). The two curves almost overlap, which is Hypothesis 1's answer in picture form.
+
+## Does adding gender differences improve prediction?
+
+Another way to ask "do the effects differ by gender?" is to compare the model with interactions against a simpler model that forces every effect to be the same for men and women. I use **leave-one-out cross-validation (LOO)**. It estimates how well each model predicts matches it has not seen. Higher `elpd` means better out-of-sample prediction.
+
+```{r}
+#| label: fit-additive
+#| cache: true
+fit_same <- stan_glm(win ~ hit_diff_z + ace_diff_z + serr_diff_z + block_diff_z + dig_diff_z + men,
+                     data = vb, family = binomial(link = "logit"),
+                     prior = normal(0, 1), prior_intercept = normal(0, 1),
+                     seed = 400, refresh = 0)
+```
+
+```{r}
+#| label: tbl-loo
+#| tbl-cap: "LOO model comparison. The first row is the best model; elpd_diff is how much worse the other model predicts, and se_diff is the uncertainty in that difference."
+loo_int  <- loo(fit)
+loo_same <- loo(fit_same)
+comp <- loo_compare(list(`Same effects for men and women` = loo_same,
+                         `Separate effects (interactions)` = loo_int))
+kable(as.data.frame(comp)[, c("elpd_diff", "se_diff", "elpd_loo", "p_loo")], digits = 1)
+```
+
+The difference between the two models (`r sprintf("%.1f", abs(comp[2, "elpd_diff"]))` elpd) is about the size of its standard error (`r sprintf("%.1f", comp[2, "se_diff"])`). So **letting the effects differ by gender does not improve prediction**. This agrees with the hypothesis tests: in NCAA Division I, the same skills win matches in roughly the same proportions for men and women. All Pareto-k diagnostics were below 0.7, so the LOO estimates are reliable.
+
+## Prior sensitivity
+
+My Normal(0, 1) prior was clearly too narrow for hitting, whose effect turned out to be about 6 on the log-odds scale. To check that this did not distort the results, I refit the model with a wider Normal(0, 2.5) prior, which is the `rstanarm` default.
+
+```{r}
+#| label: fit-wide-prior
+#| cache: true
+fit_wide <- stan_glm(model_formula, data = vb, family = binomial(link = "logit"),
+                     prior = normal(0, 2.5), prior_intercept = normal(0, 2.5),
+                     seed = 400, refresh = 0)
+```
+
+```{r}
+#| label: tbl-sensitivity
+#| tbl-cap: "Posterior medians under the two priors. Only the hitting effect and its gender difference move noticeably; the conclusions are the same."
+tibble(Parameter = names(coef(fit)),
+       `Normal(0, 1)` = coef(fit),
+       `Normal(0, 2.5)` = coef(fit_wide)) |>
+  mutate(Difference = `Normal(0, 2.5)` - `Normal(0, 1)`) |>
+  kable(digits = 3)
+```
+
+Widening the prior changes the estimates very little (@tbl-sensitivity). The parameters that move the most are the hitting effect (by `r sprintf("%.2f", coef(fit_wide)["hit_diff_z"] - coef(fit)["hit_diff_z"])` log-odds) and its gender difference (by `r sprintf("%.2f", coef(fit_wide)["hit_diff_z:men"] - coef(fit)["hit_diff_z:men"])`), because the narrower prior was pulling these large values toward zero. All signs stay the same.
+
+The hypothesis probabilities are more sensitive. Under the wider prior, P(H1) = `r sprintf("%.2f", mean(as.data.frame(fit_wide)[["serr_diff_z:men"]] > 0))` (vs. `r sprintf("%.2f", mean(g_serr > 0))`) and P(H2) = `r sprintf("%.2f", mean(as.data.frame(fit_wide)[["dig_diff_z:men"]] < 0))` (vs. `r sprintf("%.2f", mean(g_dig < 0))`). This makes sense: the gender differences are estimated mainly from the `r sum(vb$men == 1)` men's matches, so the prior has more influence on them than on the main effects. Still, under both priors neither hypothesis reaches strong support, and every 95% credible interval for a gender difference (other than hitting) includes zero. So the main conclusion, **no clear evidence that serving errors or digs matter differently for men and women**, does not depend on the prior. A more precise answer would need more men's data (see Limitations).
+
+# Conclusion
+
+**What wins NCAA Division I volleyball matches?** Above all, **hitting more efficiently than the opponent**. No other skill comes close. After accounting for hitting, **winning the serving battle** matters most: more aces and fewer service errors than the opponent both clearly raise the chance of winning. Blocks and digs add little beyond what already shows up in hitting percentages.
+
+**Do these effects differ between men and women?** Mostly **no**. Men's teams make about twice as many service errors as women's teams, but each extra error relative to the opponent costs about the same in both games (Hypothesis 1: posterior probability `r sprintf("%.2f", mean(g_serr > 0))`). Digs do not matter more for women; if anything, the evidence leans slightly the other way (Hypothesis 2: posterior probability `r sprintf("%.2f", mean(g_dig < 0))`). A model that allows separate effects for men and women predicts no better than one that does not. The one moderately supported difference is that each unit of hitting advantage matters somewhat less in the men's game.
+
+**What this means for coaches and players:** The same priorities apply to men's and women's teams: attack efficiently, and serve aggressively enough to earn aces but not so aggressively that you give away more errors than your opponent does.
+
+# Limitations and next steps
+
+- **One season only.** Results could differ in other years. Adding the 2020–2023 files would roughly triple the men's sample and narrow its credible intervals.
+- **The men's sample is small.** It has `r sum(vb$men == 1)` matches, compared with `r format(sum(vb$men == 0), big.mark = ",")` for women. This is why the men's intervals are wider, and a real but small gender difference could go undetected.
+- **These are associations, not causes.** The stats are recorded during the match, so they describe how a match was won rather than predict it beforehand. Good teams may also be good at everything at once.
+- **Correlated predictors.** Hitting overlaps with blocks and digs, and aces overlap almost completely with the opponent's reception errors. So each coefficient is the effect *given the others*, and the small block and dig effects should not be read as "blocks and digs don't matter."
+- **Team strength is ignored.** Some programs win more often than their box scores suggest, for example because of coaching or experience. A natural next step is a **hierarchical model** with a team-level random intercept, `stan_glmer(win ~ ... + (1 | Team))`, which Dong et al. (2025) also used.
+- **Match level vs. set level.** Drikos et al. (2025) analyzed individual sets. Using the play-by-play files to model set or rally outcomes could reveal gender differences that match totals average out.
+
+# References
+
+- Akarçeşme, C. (2017). Is it possible to estimate match result in volleyball: A new prediction model. *Central European Journal of Sport Sciences and Medicine*, 19(3). <https://doi.org/10.18276/cej.2017.3-01>
+- Dong, J., Li, J., Zhang, A., & Zheng, J. (2025). *Winning Factors in Volleyball.* Carnegie Mellon University Statistics capstone. <https://www.stat.cmu.edu/capstoneresearch/460files_s25/team7.pdf>
+- Drikos, S., Fatahi, A., Molavian, R., Al-Ryami, S. A. A., Sotiropoulos, K., & Barzouka, K. (2025). Volleyball: similar game for men and women? Factors characterising successful performance in Olympic Games 2021 regarding genders. *International Journal of Performance Analysis in Sport*, 25(3), 373–385. <https://ideas.repec.org/a/taf/rpanxx/v25y2025i3p373-385.html>
+- Kaya, F., & Paçacı, S. (2024). The effects of skill-based factors on the results of high-level volleyball. *International Journal of Physical Education Sport and Technologies*, 5(1), 10–18. <https://dergipark.org.tr/en/download/article-file/3748590>
+- SmarterVolley. (2024). *Serving Profiles – Part 3.* <https://smartervolley.substack.com/p/serving-profiles-part-3>
+- Stevens, J. R. (2026). *ncaavolleyballr: Extract data from NCAA women's and men's volleyball website* (R package). <https://jeffreyrstevens.github.io/ncaavolleyballr/>
+- Goodrich, B., Gabry, J., Ali, I., & Brilleman, S. (2024). *rstanarm: Bayesian applied regression modeling via Stan* (R package). <https://mc-stan.org/rstanarm/>
