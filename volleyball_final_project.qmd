@@ -16,6 +16,7 @@ format:
 execute:
   warning: false
   message: false
+  embed-resources: true
 ---
 
 ```{r}
@@ -51,7 +52,7 @@ I test two specific hypotheses with posterior probabilities:
 # Data
 
 ## Source
-
+ 
 The data are team box scores for every match, published by the NCAA at <https://stats.ncaa.org>. I did not scrape the NCAA site myself. The `ncaavolleyballr` R package (Stevens, 2026) has already scraped these pages and shares them as CSV files on GitHub, one file per sport, division, and season.
 
 | File | Gender | Season | Format |
