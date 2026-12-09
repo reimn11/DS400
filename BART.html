@@ -1,0 +1,1656 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" lang="en" xml:lang="en"><head>
+
+<meta charset="utf-8">
+<meta name="generator" content="quarto-1.9.38">
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+
+
+<title>BART</title>
+<style>
+/* Default styles provided by pandoc.
+** See https://pandoc.org/MANUAL.html#variables-for-html for config info.
+*/
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+div.columns{display: flex; gap: min(4vw, 1.5em);}
+div.column{flex: auto; overflow-x: auto;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+ul.task-list li input[type="checkbox"] {
+  width: 0.8em;
+  margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
+  vertical-align: middle;
+}
+/* CSS for syntax highlighting */
+html { -webkit-text-size-adjust: 100%; }
+pre > code.sourceCode { white-space: pre; position: relative; }
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 1em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; }
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap; }
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+  { counter-reset: source-line 0; }
+pre.numberSource code > span
+  { position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+  { content: counter(source-line);
+    position: relative; left: -1em; text-align: right; vertical-align: baseline;
+    border: none; display: inline-block;
+    -webkit-touch-callout: none; -webkit-user-select: none;
+    -khtml-user-select: none; -moz-user-select: none;
+    -ms-user-select: none; user-select: none;
+    padding: 0 4px; width: 4em;
+  }
+pre.numberSource { margin-left: 3em;  padding-left: 4px; }
+div.sourceCode
+  {   }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+</style>
+
+
+<script src="BART_files/libs/clipboard/clipboard.min.js"></script>
+<script src="BART_files/libs/quarto-html/quarto.js" type="module"></script>
+<script src="BART_files/libs/quarto-html/tabsets/tabsets.js" type="module"></script>
+<script src="BART_files/libs/quarto-html/popper.min.js"></script>
+<script src="BART_files/libs/quarto-html/tippy.umd.min.js"></script>
+<script src="BART_files/libs/quarto-html/anchor.min.js"></script>
+<link href="BART_files/libs/quarto-html/tippy.css" rel="stylesheet">
+<link href="BART_files/libs/quarto-html/quarto-syntax-highlighting-15634bcf2e68342d4ad2dfa704d543f6.css" rel="stylesheet" id="quarto-text-highlighting-styles">
+<script src="BART_files/libs/bootstrap/bootstrap.min.js"></script>
+<link href="BART_files/libs/bootstrap/bootstrap-icons.css" rel="stylesheet">
+<link href="BART_files/libs/bootstrap/bootstrap-138a6193a3bd40baf1e627da441a4734.min.css" rel="stylesheet" append-hash="true" id="quarto-bootstrap" data-mode="light">
+
+
+</head>
+
+<body class="fullcontent quarto-light">
+
+<div id="quarto-content" class="page-columns page-rows-contents page-layout-article">
+
+<main class="content" id="quarto-document-content">
+
+<header id="title-block-header" class="quarto-title-block default">
+<div class="quarto-title">
+<h1 class="title">BART</h1>
+</div>
+
+
+
+<div class="quarto-title-meta">
+
+    
+  
+    
+  </div>
+  
+
+
+</header>
+
+
+<section id="welcome-to-the-lab-on-bayesian-additive-regression-trees-bart" class="level3">
+<h3 class="anchored" data-anchor-id="welcome-to-the-lab-on-bayesian-additive-regression-trees-bart">Welcome to the lab on Bayesian Additive Regression Trees (BART)</h3>
+<p>Inspiration for this lab comes from Julia Howard MS, who presented the paper <a href="https://academic.oup.com/jamia/article/30/6/1032/7111260"><em>Community- and data-driven homelessness prevention and service delivery: optimizing for equity</em></a>in the Data2Jobs Journal Club.</p>
+</section>
+<section id="libraries" class="level3">
+<h3 class="anchored" data-anchor-id="libraries">Libraries</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(tidyverse)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>── Attaching core tidyverse packages ──────────────────────── tidyverse 2.0.0 ──
+✔ dplyr     1.2.1     ✔ readr     2.2.0
+✔ forcats   1.0.1     ✔ stringr   1.6.0
+✔ ggplot2   4.0.3     ✔ tibble    3.3.1
+✔ lubridate 1.9.5     ✔ tidyr     1.3.2
+✔ purrr     1.2.2     
+── Conflicts ────────────────────────────────────────── tidyverse_conflicts() ──
+✖ dplyr::filter() masks stats::filter()
+✖ dplyr::lag()    masks stats::lag()
+ℹ Use the conflicted package (&lt;http://conflicted.r-lib.org/&gt;) to force all conflicts to become errors</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb3"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(here)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>here() starts at /Users/reimiyashiro/DS400</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(dbarts)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>
+Attaching package: 'dbarts'
+
+The following object is masked from 'package:tidyr':
+
+    extract</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb7"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(ggalluvial)</span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(janitor)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>
+Attaching package: 'janitor'
+
+The following objects are masked from 'package:stats':
+
+    chisq.test, fisher.test</code></pre>
+</div>
+</div>
+</section>
+<section id="data" class="level3">
+<h3 class="anchored" data-anchor-id="data">Data</h3>
+<p>The primary data or modeling code is not available in the <a href="https://github.com/amandakube/Community-And-Data-Driven_Homelessness_Prevention">papers github</a> 😲 but we can do a bit of claude-assisted reverse engineering to generate synthetic data that mirrors the results we see in the paper. Download it here</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>synthetic_hims_data <span class="ot">&lt;-</span> <span class="fu">read_csv</span>(<span class="fu">here</span>(<span class="st">"data/synthetic_hmis.csv"</span>))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Rows: 10043 Columns: 29
+── Column specification ────────────────────────────────────────────────────────
+Delimiter: ","
+chr  (4): service, race, housing_status, prior_residence
+dbl (25): id, reentry, prev_eligible, family, comorbid, members, spouse, chi...
+
+ℹ Use `spec()` to retrieve the full column specification for this data.
+ℹ Specify the column types or set `show_col_types = FALSE` to quiet this message.</code></pre>
+</div>
+</div>
+<section id="column-names-and-meanings" class="level4">
+<h4 class="anchored" data-anchor-id="column-names-and-meanings">Column names and meanings</h4>
+<p><strong>Identifiers and outcome</strong></p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>id</code></td>
+<td>Household ID. Rows are shuffled, so the order means nothing.</td>
+</tr>
+<tr class="even">
+<td><code>service</code></td>
+<td>The service the household actually received: ES, TH, RRH or Prev.</td>
+</tr>
+<tr class="odd">
+<td><code>reentry</code></td>
+<td>The outcome. 1 means the household needed homeless services again within 2 years, and 0 means it didn’t.</td>
+</tr>
+<tr class="even">
+<td><code>prev_eligible</code></td>
+<td>1 if the household is eligible for Prevention, based on stable prior housing. All Prevention households are 1, plus 205 households served by other services.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Derived groups from the paper’s hypotheses</strong></p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>family</code></td>
+<td>1 if the household has at least one child.</td>
+</tr>
+<tr class="even">
+<td><code>comorbid</code></td>
+<td>1 if the head of household has at least 2 of: a disability (<code>disabling</code> or <code>phys_disab</code>), an alcohol problem, or a drug problem.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Household composition</strong></p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>members</code></td>
+<td>Total household size: 1 + spouse + children + unrelated adults and children.</td>
+</tr>
+<tr class="even">
+<td><code>spouse</code></td>
+<td>1 if a spouse is present.</td>
+</tr>
+<tr class="odd">
+<td><code>children</code></td>
+<td>Number of children.</td>
+</tr>
+<tr class="even">
+<td><code>unrel_adults</code>, <code>unrel_children</code></td>
+<td>Number of unrelated adults and children in the household.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>System contact and money</strong></p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 18%">
+<col style="width: 81%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>calls</code></td>
+<td>Number of calls to the hotline before entering a service.</td>
+</tr>
+<tr class="even">
+<td><code>wait_days</code></td>
+<td>Days waited before entry.</td>
+</tr>
+<tr class="odd">
+<td><code>income</code></td>
+<td>Monthly income in US dollars.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Head of household demographics</strong></p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>female</code></td>
+<td>1 if female.</td>
+</tr>
+<tr class="even">
+<td><code>age</code></td>
+<td>Age in years, from 18 to 85.</td>
+</tr>
+<tr class="odd">
+<td><code>race</code></td>
+<td><code>black</code>, <code>white</code> or <code>other</code>.</td>
+</tr>
+<tr class="even">
+<td><code>hispanic</code></td>
+<td>1 if Hispanic or Latino.</td>
+</tr>
+<tr class="odd">
+<td><code>veteran</code></td>
+<td>1 if a veteran.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Health and risk indicators (all 0/1)</strong></p>
+<table class="caption-top table">
+<thead>
+<tr class="header">
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>disabling</code></td>
+<td>Has a disabling condition.</td>
+</tr>
+<tr class="even">
+<td><code>phys_disab</code></td>
+<td>Has a physical disability.</td>
+</tr>
+<tr class="odd">
+<td><code>chronic_health</code></td>
+<td>Has a chronic health condition.</td>
+</tr>
+<tr class="even">
+<td><code>mental_health</code></td>
+<td>Has a mental health problem.</td>
+</tr>
+<tr class="odd">
+<td><code>alcohol</code>, <code>drug</code></td>
+<td>Has an alcohol or drug abuse problem.</td>
+</tr>
+<tr class="even">
+<td><code>dv_survivor</code></td>
+<td>Is a domestic violence survivor.</td>
+</tr>
+<tr class="odd">
+<td><code>chronic_homeless</code></td>
+<td>Is chronically homeless.</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Situation at entry (text categories)</strong></p>
+<table class="caption-top table">
+<colgroup>
+<col style="width: 50%">
+<col style="width: 50%">
+</colgroup>
+<thead>
+<tr class="header">
+<th>Column</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td><code>housing_status</code></td>
+<td><code>homeless</code>, <code>imminent_risk</code> (about to lose housing), <code>at_risk</code>, <code>stably_housed</code> or <code>other</code>.</td>
+</tr>
+<tr class="even">
+<td><code>prior_residence</code></td>
+<td>Where the household came from: <code>emergency_shelter</code>, <code>transitional</code>, <code>substance_tx</code>, <code>hospital</code>, <code>family_home</code>, <code>friend_home</code>, <code>not_habitation</code> (a place not meant for habitation), <code>rental_subsidy</code>, <code>rental_nosubsidy</code>, <code>owned</code> or <code>other</code>.</td>
+</tr>
+</tbody>
+</table>
+</section>
+</section>
+<section id="exploratory-visualization" class="level3">
+<h3 class="anchored" data-anchor-id="exploratory-visualization">Exploratory Visualization</h3>
+<p>Take 15 minutes to generate 2-3 figures from the <code>synthetic_hims_data</code></p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>synthetic_hims_data <span class="sc">%&gt;%</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(service) <span class="sc">%&gt;%</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarise</span>(<span class="at">reentry_rate =</span> <span class="fu">mean</span>(reentry), <span class="at">n =</span> <span class="fu">n</span>()) <span class="sc">%&gt;%</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(<span class="at">x =</span> <span class="fu">reorder</span>(service, reentry_rate), <span class="at">y =</span> reentry_rate, <span class="at">fill =</span> service)) <span class="sc">+</span></span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_col</span>(<span class="at">show.legend =</span> <span class="cn">FALSE</span>) <span class="sc">+</span></span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_text</span>(<span class="fu">aes</span>(<span class="at">label =</span> <span class="fu">paste0</span>(<span class="fu">round</span>(<span class="dv">100</span> <span class="sc">*</span> reentry_rate, <span class="dv">1</span>), <span class="st">"%</span><span class="sc">\n</span><span class="st">(n="</span>, n, <span class="st">")"</span>)), <span class="at">vjust =</span> <span class="sc">-</span><span class="fl">0.2</span>) <span class="sc">+</span></span>
+<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">scale_y_continuous</span>(<span class="at">labels =</span> scales<span class="sc">::</span>percent, <span class="at">expand =</span> <span class="fu">expansion</span>(<span class="at">mult =</span> <span class="fu">c</span>(<span class="dv">0</span>, <span class="fl">0.2</span>))) <span class="sc">+</span></span>
+<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Service"</span>, <span class="at">y =</span> <span class="st">"Reentry rate within 2 years"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BART_files/figure-html/unnamed-chunk-3-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>Raw reentry rates differ a lot by service: Prevention has the lowest rate (14%, n = 4,737), followed by TH (35.4%), RRH (41.5%), and ES (44%). Prevention is also by far the largest group.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb12"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="fu">ggplot</span>(synthetic_hims_data, <span class="fu">aes</span>(<span class="at">x =</span> service, <span class="at">y =</span> income, <span class="at">fill =</span> service)) <span class="sc">+</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_boxplot</span>(<span class="at">show.legend =</span> <span class="cn">FALSE</span>, <span class="at">outlier.alpha =</span> <span class="fl">0.3</span>) <span class="sc">+</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">facet_wrap</span>(<span class="sc">~</span> housing_status) <span class="sc">+</span></span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Service"</span>, <span class="at">y =</span> <span class="st">"Monthly income ($)"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BART_files/figure-html/unnamed-chunk-4-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>The services serve very different households. Prevention households tend to have higher incomes and mostly come from at-risk, imminent-risk, or stably housed situations, while TH households have the lowest incomes. This is why raw reentry rates are not a fair comparison: Prevention looks best partly because it serves lower-risk households, which is the reason we need a model like BART to adjust for household characteristics.</p>
+</section>
+<section id="big-picture" class="level3">
+<h3 class="anchored" data-anchor-id="big-picture">Big Picture</h3>
+<p>The columns to keep are eye on are <code>housing_status</code> <code>eligibility</code> <code>service</code>and <code>reentry</code></p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb13"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb13-1"><a href="#cb13-1" aria-hidden="true" tabindex="-1"></a><span class="fu">unique</span>(synthetic_hims_data<span class="sc">$</span>housing_status)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] "at_risk"       "imminent_risk" "other"         "homeless"     
+[5] "stably_housed"</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a><span class="fu">unique</span>(synthetic_hims_data<span class="sc">$</span>prev_eligible)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 1 0</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a><span class="fu">unique</span>(synthetic_hims_data<span class="sc">$</span>service)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] "Prev" "ES"   "TH"   "RRH" </code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb19"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a><span class="fu">unique</span>(synthetic_hims_data<span class="sc">$</span>reentry)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 0 1</code></pre>
+</div>
+</div>
+<p>We <strong><em>❤️</em></strong> sankey diagrams</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb21"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a>flow <span class="ot">&lt;-</span> synthetic_hims_data <span class="sc">%&gt;%</span></span>
+<span id="cb21-2"><a href="#cb21-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(</span>
+<span id="cb21-3"><a href="#cb21-3" aria-hidden="true" tabindex="-1"></a>    <span class="at">housing  =</span> <span class="fu">case_when</span>(housing_status <span class="sc">==</span> <span class="st">"homeless"</span> <span class="sc">~</span> <span class="st">"Homeless"</span>,</span>
+<span id="cb21-4"><a href="#cb21-4" aria-hidden="true" tabindex="-1"></a>                         housing_status <span class="sc">%in%</span> <span class="fu">c</span>(<span class="st">"imminent_risk"</span>, <span class="st">"at_risk"</span>) <span class="sc">~</span> <span class="st">"At risk"</span>,</span>
+<span id="cb21-5"><a href="#cb21-5" aria-hidden="true" tabindex="-1"></a>                         housing_status <span class="sc">==</span> <span class="st">"stably_housed"</span> <span class="sc">~</span> <span class="st">"Stably housed"</span>,</span>
+<span id="cb21-6"><a href="#cb21-6" aria-hidden="true" tabindex="-1"></a>                         <span class="cn">TRUE</span> <span class="sc">~</span> <span class="st">"Other"</span>),</span>
+<span id="cb21-7"><a href="#cb21-7" aria-hidden="true" tabindex="-1"></a>    <span class="at">housing  =</span> <span class="fu">factor</span>(housing, <span class="at">levels =</span> <span class="fu">c</span>(<span class="st">"At risk"</span>, <span class="st">"Stably housed"</span>, <span class="st">"Homeless"</span>, <span class="st">"Other"</span>)),</span>
+<span id="cb21-8"><a href="#cb21-8" aria-hidden="true" tabindex="-1"></a>    <span class="at">eligible =</span> <span class="fu">factor</span>(<span class="fu">if_else</span>(prev_eligible <span class="sc">==</span> <span class="dv">1</span>, <span class="st">"Eligible"</span>, <span class="st">"Not eligible"</span>),</span>
+<span id="cb21-9"><a href="#cb21-9" aria-hidden="true" tabindex="-1"></a>                      <span class="at">levels =</span> <span class="fu">c</span>(<span class="st">"Eligible"</span>, <span class="st">"Not eligible"</span>)),</span>
+<span id="cb21-10"><a href="#cb21-10" aria-hidden="true" tabindex="-1"></a>    <span class="at">service  =</span> <span class="fu">factor</span>(service, <span class="at">levels =</span> <span class="fu">c</span>(<span class="st">"Prev"</span>, <span class="st">"RRH"</span>, <span class="st">"TH"</span>, <span class="st">"ES"</span>)),</span>
+<span id="cb21-11"><a href="#cb21-11" aria-hidden="true" tabindex="-1"></a>    <span class="at">outcome  =</span> <span class="fu">factor</span>(<span class="fu">if_else</span>(reentry <span class="sc">==</span> <span class="dv">1</span>, <span class="st">"Returned"</span>, <span class="st">"No return"</span>),</span>
+<span id="cb21-12"><a href="#cb21-12" aria-hidden="true" tabindex="-1"></a>                      <span class="at">levels =</span> <span class="fu">c</span>(<span class="st">"No return"</span>, <span class="st">"Returned"</span>))</span>
+<span id="cb21-13"><a href="#cb21-13" aria-hidden="true" tabindex="-1"></a>  ) <span class="sc">%&gt;%</span></span>
+<span id="cb21-14"><a href="#cb21-14" aria-hidden="true" tabindex="-1"></a>  <span class="fu">count</span>(housing, eligible, service, outcome)   <span class="co"># households on each path</span></span>
+<span id="cb21-15"><a href="#cb21-15" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb21-16"><a href="#cb21-16" aria-hidden="true" tabindex="-1"></a><span class="co"># Plot: each box shows its name and its share of all households</span></span>
+<span id="cb21-17"><a href="#cb21-17" aria-hidden="true" tabindex="-1"></a><span class="fu">ggplot</span>(flow, <span class="fu">aes</span>(<span class="at">axis1 =</span> housing, <span class="at">axis2 =</span> eligible, <span class="at">axis3 =</span> service, <span class="at">axis4 =</span> outcome, <span class="at">y =</span> n)) <span class="sc">+</span></span>
+<span id="cb21-18"><a href="#cb21-18" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_alluvium</span>(<span class="fu">aes</span>(<span class="at">fill =</span> outcome), <span class="at">alpha =</span> <span class="fl">0.6</span>, <span class="at">width =</span> <span class="fl">0.15</span>) <span class="sc">+</span></span>
+<span id="cb21-19"><a href="#cb21-19" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_stratum</span>(<span class="at">width =</span> <span class="fl">0.15</span>, <span class="at">fill =</span> <span class="st">"grey95"</span>) <span class="sc">+</span></span>
+<span id="cb21-20"><a href="#cb21-20" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_text</span>(<span class="at">stat =</span> <span class="st">"stratum"</span>, <span class="at">size =</span> <span class="dv">3</span>,</span>
+<span id="cb21-21"><a href="#cb21-21" aria-hidden="true" tabindex="-1"></a>            <span class="fu">aes</span>(<span class="at">label =</span> <span class="fu">paste0</span>(<span class="fu">after_stat</span>(stratum), <span class="st">"</span><span class="sc">\n</span><span class="st">"</span>,</span>
+<span id="cb21-22"><a href="#cb21-22" aria-hidden="true" tabindex="-1"></a>                               scales<span class="sc">::</span><span class="fu">percent</span>(<span class="fu">after_stat</span>(prop), <span class="at">accuracy =</span> <span class="fl">0.1</span>)))) <span class="sc">+</span></span>
+<span id="cb21-23"><a href="#cb21-23" aria-hidden="true" tabindex="-1"></a>  <span class="fu">scale_x_discrete</span>(<span class="at">limits =</span> <span class="fu">c</span>(<span class="st">"Housing"</span>, <span class="st">"Eligibility"</span>, <span class="st">"Service"</span>, <span class="st">"Reentry"</span>)) <span class="sc">+</span></span>
+<span id="cb21-24"><a href="#cb21-24" aria-hidden="true" tabindex="-1"></a>  <span class="fu">scale_fill_manual</span>(<span class="at">values =</span> <span class="fu">c</span>(<span class="st">"No return"</span> <span class="ot">=</span> <span class="st">"#9FC5D9"</span>, <span class="st">"Returned"</span> <span class="ot">=</span> <span class="st">"#E07A5F"</span>)) <span class="sc">+</span></span>
+<span id="cb21-25"><a href="#cb21-25" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">y =</span> <span class="st">"Households"</span>, <span class="at">fill =</span> <span class="cn">NULL</span>) <span class="sc">+</span></span>
+<span id="cb21-26"><a href="#cb21-26" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_minimal</span>() <span class="sc">+</span></span>
+<span id="cb21-27"><a href="#cb21-27" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme</span>(<span class="at">panel.grid =</span> <span class="fu">element_blank</span>(), <span class="at">axis.text.y =</span> <span class="fu">element_blank</span>())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BART_files/figure-html/unnamed-chunk-6-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="goal-of-analysis" class="level3">
+<h3 class="anchored" data-anchor-id="goal-of-analysis">Goal of Analysis</h3>
+<p>We want to see which service is the most effective based on household characteristics</p>
+<p>It seems that houeseholds that go into the homeless prevention service are the least likely to reenter</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb22"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb22-1"><a href="#cb22-1" aria-hidden="true" tabindex="-1"></a>synthetic_hims_data <span class="sc">|&gt;</span> </span>
+<span id="cb22-2"><a href="#cb22-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">tabyl</span>(service, reentry) <span class="sc">|&gt;</span> </span>
+<span id="cb22-3"><a href="#cb22-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">adorn_percentages</span>(<span class="st">"row"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code> service         0         1
+      ES 0.5595596 0.4404404
+    Prev 0.8598269 0.1401731
+     RRH 0.5845238 0.4154762
+      TH 0.6460177 0.3539823</code></pre>
+</div>
+</div>
+<p>But all households are not eligible for homeless prevention service</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb24"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a>synthetic_hims_data <span class="sc">%&gt;%</span></span>
+<span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a>  <span class="fu">group_by</span>(prev_eligible, service) <span class="sc">%&gt;%</span></span>
+<span id="cb24-3"><a href="#cb24-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">summarize</span>(<span class="at">n =</span> <span class="fu">n</span>(), <span class="at">reentry_rate =</span> <span class="fu">round</span>(<span class="fu">mean</span>(reentry), <span class="dv">3</span>), <span class="at">.groups =</span> <span class="st">"drop"</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 7 × 4
+  prev_eligible service     n reentry_rate
+          &lt;dbl&gt; &lt;chr&gt;   &lt;int&gt;        &lt;dbl&gt;
+1             0 ES       2890        0.445
+2             0 RRH       812        0.424
+3             0 TH       1399        0.362
+4             1 ES        107        0.308
+5             1 Prev     4737        0.14 
+6             1 RRH        28        0.179
+7             1 TH         70        0.186</code></pre>
+</div>
+</div>
+<p>Also raw rates of reentry are not a fair comparison statistic because the services support households at varying levels of risk</p>
+</section>
+<section id="bart" class="level3">
+<h3 class="anchored" data-anchor-id="bart">BART</h3>
+<section id="prep" class="level4">
+<h4 class="anchored" data-anchor-id="prep">Prep</h4>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb26"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 1. Make the data numeric: categories become 0/1 columns, and service is just another column</span></span>
+<span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a>synthetic_hims_data <span class="ot">&lt;-</span> synthetic_hims_data <span class="sc">%&gt;%</span></span>
+<span id="cb26-3"><a href="#cb26-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">service =</span> <span class="fu">factor</span>(service, <span class="at">levels =</span> <span class="fu">c</span>(<span class="st">"ES"</span>, <span class="st">"TH"</span>, <span class="st">"RRH"</span>, <span class="st">"Prev"</span>)))</span>
+<span id="cb26-4"><a href="#cb26-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb26-5"><a href="#cb26-5" aria-hidden="true" tabindex="-1"></a>X <span class="ot">&lt;-</span> synthetic_hims_data <span class="sc">%&gt;%</span></span>
+<span id="cb26-6"><a href="#cb26-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>id, <span class="sc">-</span>reentry) <span class="sc">%&gt;%</span></span>
+<span id="cb26-7"><a href="#cb26-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="fu">across</span>(<span class="fu">c</span>(race, housing_status, prior_residence), as.factor))</span>
+<span id="cb26-8"><a href="#cb26-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb26-9"><a href="#cb26-9" aria-hidden="true" tabindex="-1"></a>fac_cols <span class="ot">&lt;-</span> <span class="fu">names</span>(X)[<span class="fu">sapply</span>(X, is.factor)]</span>
+<span id="cb26-10"><a href="#cb26-10" aria-hidden="true" tabindex="-1"></a>Xm <span class="ot">&lt;-</span> <span class="fu">model.matrix</span>(<span class="sc">~</span> . <span class="sc">-</span> <span class="dv">1</span>, <span class="at">data =</span> X,</span>
+<span id="cb26-11"><a href="#cb26-11" aria-hidden="true" tabindex="-1"></a>                   <span class="at">contrasts.arg =</span> <span class="fu">lapply</span>(X[fac_cols], contrasts, <span class="at">contrasts =</span> <span class="cn">FALSE</span>))</span>
+<span id="cb26-12"><a href="#cb26-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb26-13"><a href="#cb26-13" aria-hidden="true" tabindex="-1"></a>dat <span class="ot">&lt;-</span> <span class="fu">data.frame</span>(<span class="at">reentry =</span> synthetic_hims_data<span class="sc">$</span>reentry, Xm)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="model" class="level4">
+<h4 class="anchored" data-anchor-id="model">Model</h4>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb27"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="co"># 2. Fit BART: 200 trees, 4 chains x 250 kept draws = 1000 posterior draws</span></span>
+<span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a><span class="fu">set.seed</span>(<span class="dv">84735</span>)</span>
+<span id="cb27-3"><a href="#cb27-3" aria-hidden="true" tabindex="-1"></a>fit <span class="ot">&lt;-</span> <span class="fu">bart2</span>(</span>
+<span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a>  reentry <span class="sc">~</span> ., <span class="at">data =</span> dat,</span>
+<span id="cb27-5"><a href="#cb27-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">n.trees =</span> <span class="dv">200</span>,</span>
+<span id="cb27-6"><a href="#cb27-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">n.chains =</span> <span class="dv">4</span>, <span class="at">n.burn =</span> <span class="dv">500</span>, <span class="at">n.samples =</span> <span class="dv">250</span>,</span>
+<span id="cb27-7"><a href="#cb27-7" aria-hidden="true" tabindex="-1"></a>  <span class="at">keepTrees =</span> <span class="cn">TRUE</span>, <span class="at">combineChains =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb27-8"><a href="#cb27-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">n.threads =</span> <span class="dv">4</span>, <span class="at">seed =</span> <span class="dv">84735</span>, <span class="at">verbose =</span> <span class="cn">FALSE</span></span>
+<span id="cb27-9"><a href="#cb27-9" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb27-10"><a href="#cb27-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb27-11"><a href="#cb27-11" aria-hidden="true" tabindex="-1"></a><span class="fu">dim</span>(fit<span class="sc">$</span>yhat.train)   <span class="co"># 4 chains x 250 draws x 10,043 households</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1]     4   250 10043</code></pre>
+</div>
+</div>
+</section>
+<section id="accuracy-metrics" class="level4">
+<h4 class="anchored" data-anchor-id="accuracy-metrics">Accuracy Metrics</h4>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb29"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(pROC)   <span class="co"># install.packages("pROC") once</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Type 'citation("pROC")' for a citation.</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>
+Attaching package: 'pROC'</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>The following objects are masked from 'package:stats':
+
+    cov, smooth, var</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb33"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb33-1"><a href="#cb33-1" aria-hidden="true" tabindex="-1"></a>p_hat <span class="ot">&lt;-</span> <span class="fu">apply</span>(<span class="fu">pnorm</span>(fit<span class="sc">$</span>yhat.train), <span class="dv">3</span>, mean)   <span class="co"># posterior mean P(reentry)</span></span>
+<span id="cb33-2"><a href="#cb33-2" aria-hidden="true" tabindex="-1"></a>y     <span class="ot">&lt;-</span> synthetic_hims_data<span class="sc">$</span>reentry</span>
+<span id="cb33-3"><a href="#cb33-3" aria-hidden="true" tabindex="-1"></a>pred  <span class="ot">&lt;-</span> <span class="fu">as.integer</span>(p_hat <span class="sc">&gt;=</span> <span class="fl">0.5</span>)</span>
+<span id="cb33-4"><a href="#cb33-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb33-5"><a href="#cb33-5" aria-hidden="true" tabindex="-1"></a><span class="fu">table</span>(<span class="at">predicted =</span> pred, <span class="at">actual =</span> y)        <span class="co"># confusion matrix</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>         actual
+predicted    0    1
+        0 6740 2176
+        1  450  677</code></pre>
+</div>
+</div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb35"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a><span class="fu">auc</span>(<span class="at">response =</span> y, <span class="at">predictor =</span> p_hat)       <span class="co"># AUC</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Setting levels: control = 0, case = 1</code></pre>
+</div>
+<div class="cell-output cell-output-stderr">
+<pre><code>Setting direction: controls &lt; cases</code></pre>
+</div>
+<div class="cell-output cell-output-stdout">
+<pre><code>Area under the curve: 0.7409</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb39"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a><span class="fu">mean</span>(pred <span class="sc">!=</span> y)                            <span class="co"># misclassification error/sensitivity</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 0.2614757</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb41"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sum</span>(pred <span class="sc">==</span> <span class="dv">1</span> <span class="sc">&amp;</span> y <span class="sc">==</span> <span class="dv">1</span>) <span class="sc">/</span> <span class="fu">sum</span>(pred <span class="sc">==</span> <span class="dv">1</span>)   <span class="co"># precision</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 0.6007098</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb43"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb43-1"><a href="#cb43-1" aria-hidden="true" tabindex="-1"></a><span class="fu">sum</span>(pred <span class="sc">==</span> <span class="dv">1</span> <span class="sc">&amp;</span> y <span class="sc">==</span> <span class="dv">1</span>) <span class="sc">/</span> <span class="fu">sum</span>(y <span class="sc">==</span> <span class="dv">1</span>)      <span class="co"># recall</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1] 0.2372941</code></pre>
+</div>
+</div>
+</section>
+</section>
+<section id="counterfactual-predictions" class="level3">
+<h3 class="anchored" data-anchor-id="counterfactual-predictions">Counterfactual Predictions</h3>
+<p>Flip <code>service</code> for every household, predict</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb45"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb45-1"><a href="#cb45-1" aria-hidden="true" tabindex="-1"></a>service_cols <span class="ot">&lt;-</span> <span class="fu">grep</span>(<span class="st">"^service"</span>, <span class="fu">colnames</span>(Xm), <span class="at">value =</span> <span class="cn">TRUE</span>)   <span class="co"># the four service columns</span></span>
+<span id="cb45-2"><a href="#cb45-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb45-3"><a href="#cb45-3" aria-hidden="true" tabindex="-1"></a>predict_under <span class="ot">&lt;-</span> <span class="cf">function</span>(s) {</span>
+<span id="cb45-4"><a href="#cb45-4" aria-hidden="true" tabindex="-1"></a>  newX <span class="ot">&lt;-</span> <span class="fu">as.data.frame</span>(Xm)</span>
+<span id="cb45-5"><a href="#cb45-5" aria-hidden="true" tabindex="-1"></a>  newX[service_cols] <span class="ot">&lt;-</span> <span class="dv">0</span>                 <span class="co"># clear all service columns</span></span>
+<span id="cb45-6"><a href="#cb45-6" aria-hidden="true" tabindex="-1"></a>  newX[[<span class="fu">paste0</span>(<span class="st">"service"</span>, s)]] <span class="ot">&lt;-</span> <span class="dv">1</span>       <span class="co"># set everyone to service s</span></span>
+<span id="cb45-7"><a href="#cb45-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">predict</span>(fit, newX, <span class="at">type =</span> <span class="st">"ev"</span>)         <span class="co"># probabilities: 1000 draws x 10,043 households</span></span>
+<span id="cb45-8"><a href="#cb45-8" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb45-9"><a href="#cb45-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb45-10"><a href="#cb45-10" aria-hidden="true" tabindex="-1"></a>P <span class="ot">&lt;-</span> <span class="fu">map</span>(<span class="fu">c</span>(<span class="at">ES =</span> <span class="st">"ES"</span>, <span class="at">TH =</span> <span class="st">"TH"</span>, <span class="at">RRH =</span> <span class="st">"RRH"</span>, <span class="at">Prev =</span> <span class="st">"Prev"</span>), predict_under)</span>
+<span id="cb45-11"><a href="#cb45-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb45-12"><a href="#cb45-12" aria-hidden="true" tabindex="-1"></a><span class="fu">dim</span>(P<span class="sc">$</span>TH)   <span class="co"># should be 1000 x 10043</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>[1]  1000 10043</code></pre>
+</div>
+</div>
+<p>Dive further into the output <code>P</code></p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb47"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb47-1"><a href="#cb47-1" aria-hidden="true" tabindex="-1"></a>P<span class="sc">$</span>TH[<span class="dv">1</span><span class="sc">:</span><span class="dv">4</span>, <span class="dv">1</span><span class="sc">:</span><span class="dv">5</span>]         <span class="co"># 4 draws x 5 households</span></span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>          [,1]      [,2]       [,3]      [,4]      [,5]
+[1,] 0.1350023 0.1675919 0.09831869 0.1746531 0.2885231
+[2,] 0.1688050 0.2057691 0.13730859 0.1621011 0.2239436
+[3,] 0.2325805 0.2889107 0.14541853 0.1780657 0.2287673
+[4,] 0.1858353 0.2631032 0.13095700 0.2265049 0.2061095</code></pre>
+</div>
+</div>
+<p>Plot one household across services</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb49"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb49-1"><a href="#cb49-1" aria-hidden="true" tabindex="-1"></a>eligible <span class="ot">&lt;-</span> synthetic_hims_data<span class="sc">$</span>prev_eligible <span class="sc">==</span> <span class="dv">1</span></span>
+<span id="cb49-2"><a href="#cb49-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb49-3"><a href="#cb49-3" aria-hidden="true" tabindex="-1"></a>i <span class="ot">&lt;-</span> <span class="dv">30</span>   <span class="co"># &lt;- change this to any household number</span></span>
+<span id="cb49-4"><a href="#cb49-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb49-5"><a href="#cb49-5" aria-hidden="true" tabindex="-1"></a>services <span class="ot">&lt;-</span> <span class="cf">if</span> (eligible[i]) <span class="fu">c</span>(<span class="st">"ES"</span>, <span class="st">"TH"</span>, <span class="st">"RRH"</span>, <span class="st">"Prev"</span>) <span class="cf">else</span> <span class="fu">c</span>(<span class="st">"ES"</span>, <span class="st">"TH"</span>, <span class="st">"RRH"</span>)</span>
+<span id="cb49-6"><a href="#cb49-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb49-7"><a href="#cb49-7" aria-hidden="true" tabindex="-1"></a>h <span class="ot">&lt;-</span> synthetic_hims_data[i, ]   <span class="co"># this household's row</span></span>
+<span id="cb49-8"><a href="#cb49-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb49-9"><a href="#cb49-9" aria-hidden="true" tabindex="-1"></a>details <span class="ot">&lt;-</span> <span class="fu">paste0</span>(</span>
+<span id="cb49-10"><a href="#cb49-10" aria-hidden="true" tabindex="-1"></a>  <span class="st">"Actually received: "</span>, h<span class="sc">$</span>service,</span>
+<span id="cb49-11"><a href="#cb49-11" aria-hidden="true" tabindex="-1"></a>  <span class="st">" | Family: "</span>, <span class="fu">ifelse</span>(h<span class="sc">$</span>family <span class="sc">==</span> <span class="dv">1</span>, <span class="st">"yes"</span>, <span class="st">"no"</span>),</span>
+<span id="cb49-12"><a href="#cb49-12" aria-hidden="true" tabindex="-1"></a>  <span class="st">" | Comorbid: "</span>, <span class="fu">ifelse</span>(h<span class="sc">$</span>comorbid <span class="sc">==</span> <span class="dv">1</span>, <span class="st">"yes"</span>, <span class="st">"no"</span>),</span>
+<span id="cb49-13"><a href="#cb49-13" aria-hidden="true" tabindex="-1"></a>  <span class="st">"</span><span class="sc">\n</span><span class="st">Income: $"</span>, <span class="fu">round</span>(h<span class="sc">$</span>income),</span>
+<span id="cb49-14"><a href="#cb49-14" aria-hidden="true" tabindex="-1"></a>  <span class="st">" | Calls: "</span>, h<span class="sc">$</span>calls,</span>
+<span id="cb49-15"><a href="#cb49-15" aria-hidden="true" tabindex="-1"></a>  <span class="st">" | Age: "</span>, h<span class="sc">$</span>age,</span>
+<span id="cb49-16"><a href="#cb49-16" aria-hidden="true" tabindex="-1"></a>  <span class="st">" | Housing: "</span>, h<span class="sc">$</span>housing_status</span>
+<span id="cb49-17"><a href="#cb49-17" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb49-18"><a href="#cb49-18" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb49-19"><a href="#cb49-19" aria-hidden="true" tabindex="-1"></a><span class="fu">map_dfr</span>(services, <span class="sc">~</span> <span class="fu">tibble</span>(<span class="at">service =</span> .x, <span class="at">p =</span> P[[.x]][, i])) <span class="sc">%&gt;%</span></span>
+<span id="cb49-20"><a href="#cb49-20" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">service =</span> <span class="fu">factor</span>(service, <span class="at">levels =</span> <span class="fu">c</span>(<span class="st">"ES"</span>, <span class="st">"TH"</span>, <span class="st">"RRH"</span>, <span class="st">"Prev"</span>))) <span class="sc">%&gt;%</span></span>
+<span id="cb49-21"><a href="#cb49-21" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(p, <span class="at">fill =</span> service)) <span class="sc">+</span></span>
+<span id="cb49-22"><a href="#cb49-22" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_density</span>(<span class="at">alpha =</span> <span class="fl">0.5</span>) <span class="sc">+</span></span>
+<span id="cb49-23"><a href="#cb49-23" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"P(reentry) for this household"</span>, <span class="at">y =</span> <span class="cn">NULL</span>,</span>
+<span id="cb49-24"><a href="#cb49-24" aria-hidden="true" tabindex="-1"></a>       <span class="at">title =</span> <span class="fu">paste</span>(<span class="st">"Household"</span>, i, <span class="st">"- posterior under each service, 1000 draws per service"</span>),</span>
+<span id="cb49-25"><a href="#cb49-25" aria-hidden="true" tabindex="-1"></a>       <span class="at">subtitle =</span> details)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BART_files/figure-html/unnamed-chunk-15-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<p>All Households</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb50"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb50-1"><a href="#cb50-1" aria-hidden="true" tabindex="-1"></a>eligible <span class="ot">&lt;-</span> synthetic_hims_data<span class="sc">$</span>prev_eligible <span class="sc">==</span> <span class="dv">1</span></span>
+<span id="cb50-2"><a href="#cb50-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb50-3"><a href="#cb50-3" aria-hidden="true" tabindex="-1"></a><span class="fu">map_dfr</span>(<span class="fu">c</span>(<span class="st">"ES"</span>, <span class="st">"TH"</span>, <span class="st">"RRH"</span>, <span class="st">"Prev"</span>),</span>
+<span id="cb50-4"><a href="#cb50-4" aria-hidden="true" tabindex="-1"></a>        <span class="sc">~</span> <span class="fu">tibble</span>(<span class="at">service =</span> .x,</span>
+<span id="cb50-5"><a href="#cb50-5" aria-hidden="true" tabindex="-1"></a>                 <span class="at">p =</span> <span class="fu">colMeans</span>(P[[.x]]),          <span class="co"># posterior mean per household</span></span>
+<span id="cb50-6"><a href="#cb50-6" aria-hidden="true" tabindex="-1"></a>                 <span class="at">group =</span> <span class="fu">if_else</span>(eligible, <span class="st">"Prevention-eligible"</span>, <span class="st">"Not eligible"</span>))) <span class="sc">%&gt;%</span></span>
+<span id="cb50-7"><a href="#cb50-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">filter</span>(<span class="sc">!</span>(service <span class="sc">==</span> <span class="st">"Prev"</span> <span class="sc">&amp;</span> group <span class="sc">==</span> <span class="st">"Not eligible"</span>)) <span class="sc">%&gt;%</span>   <span class="co"># Prevention isn't defined for them</span></span>
+<span id="cb50-8"><a href="#cb50-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(p, <span class="at">fill =</span> service)) <span class="sc">+</span></span>
+<span id="cb50-9"><a href="#cb50-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_density</span>(<span class="at">alpha =</span> <span class="fl">0.5</span>) <span class="sc">+</span></span>
+<span id="cb50-10"><a href="#cb50-10" aria-hidden="true" tabindex="-1"></a>  <span class="fu">facet_wrap</span>(<span class="sc">~</span> group) <span class="sc">+</span></span>
+<span id="cb50-11"><a href="#cb50-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Predicted P(reentry) under each service"</span>, <span class="at">y =</span> <span class="cn">NULL</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BART_files/figure-html/unnamed-chunk-16-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb51"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb51-1"><a href="#cb51-1" aria-hidden="true" tabindex="-1"></a>eligible <span class="ot">&lt;-</span> synthetic_hims_data<span class="sc">$</span>prev_eligible <span class="sc">==</span> <span class="dv">1</span></span>
+<span id="cb51-2"><a href="#cb51-2" aria-hidden="true" tabindex="-1"></a>rows <span class="ot">&lt;-</span> <span class="sc">!</span>eligible <span class="sc">&amp;</span> synthetic_hims_data<span class="sc">$</span>comorbid <span class="sc">==</span> <span class="dv">1</span></span>
+<span id="cb51-3"><a href="#cb51-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb51-4"><a href="#cb51-4" aria-hidden="true" tabindex="-1"></a><span class="co"># Figure 1: posterior of the group's average reentry probability under each service</span></span>
+<span id="cb51-5"><a href="#cb51-5" aria-hidden="true" tabindex="-1"></a><span class="fu">map_dfr</span>(<span class="fu">c</span>(<span class="st">"ES"</span>, <span class="st">"TH"</span>, <span class="st">"RRH"</span>),</span>
+<span id="cb51-6"><a href="#cb51-6" aria-hidden="true" tabindex="-1"></a>        <span class="sc">~</span> <span class="fu">tibble</span>(<span class="at">service =</span> .x, <span class="at">p =</span> <span class="fu">rowMeans</span>(P[[.x]][, rows]))) <span class="sc">%&gt;%</span></span>
+<span id="cb51-7"><a href="#cb51-7" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(p, <span class="at">fill =</span> service)) <span class="sc">+</span></span>
+<span id="cb51-8"><a href="#cb51-8" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_density</span>(<span class="at">alpha =</span> <span class="fl">0.5</span>) <span class="sc">+</span></span>
+<span id="cb51-9"><a href="#cb51-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Average P(reentry) for comorbid, ineligible households"</span>, <span class="at">y =</span> <span class="cn">NULL</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BART_files/figure-html/unnamed-chunk-17-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb52"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb52-1"><a href="#cb52-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Figure 2: posterior of the difference (the CATE)</span></span>
+<span id="cb52-2"><a href="#cb52-2" aria-hidden="true" tabindex="-1"></a><span class="fu">tibble</span>(<span class="at">cate =</span> <span class="dv">100</span> <span class="sc">*</span> <span class="fu">rowMeans</span>(P<span class="sc">$</span>TH[, rows] <span class="sc">-</span> P<span class="sc">$</span>RRH[, rows])) <span class="sc">%&gt;%</span></span>
+<span id="cb52-3"><a href="#cb52-3" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">aes</span>(cate)) <span class="sc">+</span></span>
+<span id="cb52-4"><a href="#cb52-4" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_density</span>(<span class="at">fill =</span> <span class="st">"#2A6F97"</span>, <span class="at">alpha =</span> <span class="fl">0.6</span>) <span class="sc">+</span></span>
+<span id="cb52-5"><a href="#cb52-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_vline</span>(<span class="at">xintercept =</span> <span class="dv">0</span>, <span class="at">linetype =</span> <span class="dv">2</span>) <span class="sc">+</span></span>
+<span id="cb52-6"><a href="#cb52-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"TH − RRH (percentage points)"</span>, <span class="at">y =</span> <span class="cn">NULL</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BART_files/figure-html/unnamed-chunk-17-2.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="average-treatment-effect-ate" class="level3">
+<h3 class="anchored" data-anchor-id="average-treatment-effect-ate">Average Treatment Effect (ATE)</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb53"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb53-1"><a href="#cb53-1" aria-hidden="true" tabindex="-1"></a>eligible <span class="ot">&lt;-</span> synthetic_hims_data<span class="sc">$</span>prev_eligible <span class="sc">==</span> <span class="dv">1</span></span>
+<span id="cb53-2"><a href="#cb53-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb53-3"><a href="#cb53-3" aria-hidden="true" tabindex="-1"></a>ate_summary <span class="ot">&lt;-</span> <span class="cf">function</span>(a, b, rows) {</span>
+<span id="cb53-4"><a href="#cb53-4" aria-hidden="true" tabindex="-1"></a>  d <span class="ot">&lt;-</span> <span class="dv">100</span> <span class="sc">*</span> <span class="fu">rowMeans</span>(P[[a]][, rows, <span class="at">drop =</span> <span class="cn">FALSE</span>] <span class="sc">-</span> P[[b]][, rows, <span class="at">drop =</span> <span class="cn">FALSE</span>])</span>
+<span id="cb53-5"><a href="#cb53-5" aria-hidden="true" tabindex="-1"></a>  <span class="fu">tibble</span>(<span class="at">contrast =</span> <span class="fu">paste</span>(a, <span class="st">"-"</span>, b),</span>
+<span id="cb53-6"><a href="#cb53-6" aria-hidden="true" tabindex="-1"></a>         <span class="at">mean_pp =</span> <span class="fu">mean</span>(d),</span>
+<span id="cb53-7"><a href="#cb53-7" aria-hidden="true" tabindex="-1"></a>         <span class="at">lo_pp =</span> <span class="fu">quantile</span>(d, <span class="fl">0.025</span>),</span>
+<span id="cb53-8"><a href="#cb53-8" aria-hidden="true" tabindex="-1"></a>         <span class="at">hi_pp =</span> <span class="fu">quantile</span>(d, <span class="fl">0.975</span>),</span>
+<span id="cb53-9"><a href="#cb53-9" aria-hidden="true" tabindex="-1"></a>         <span class="at">prob_negative =</span> <span class="fu">mean</span>(d <span class="sc">&lt;</span> <span class="dv">0</span>))</span>
+<span id="cb53-10"><a href="#cb53-10" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb53-11"><a href="#cb53-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb53-12"><a href="#cb53-12" aria-hidden="true" tabindex="-1"></a><span class="fu">bind_rows</span>(</span>
+<span id="cb53-13"><a href="#cb53-13" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ate_summary</span>(<span class="st">"Prev"</span>, <span class="st">"TH"</span>, eligible),     <span class="co"># eligible households: is Prevention better?</span></span>
+<span id="cb53-14"><a href="#cb53-14" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ate_summary</span>(<span class="st">"TH"</span>, <span class="st">"RRH"</span>, <span class="sc">!</span>eligible)      <span class="co"># ineligible households: TH vs RRH</span></span>
+<span id="cb53-15"><a href="#cb53-15" aria-hidden="true" tabindex="-1"></a>) <span class="sc">%&gt;%</span></span>
+<span id="cb53-16"><a href="#cb53-16" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="fu">across</span>(<span class="fu">where</span>(is.numeric), <span class="sc">~</span> <span class="fu">round</span>(.x, <span class="dv">2</span>)))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code># A tibble: 2 × 5
+  contrast  mean_pp lo_pp hi_pp prob_negative
+  &lt;chr&gt;       &lt;dbl&gt; &lt;dbl&gt; &lt;dbl&gt;         &lt;dbl&gt;
+1 Prev - TH   -3.88 -9.09  0.52          0.96
+2 TH - RRH     0.98 -5.08  7.06          0.38</code></pre>
+</div>
+</div>
+</section>
+<section id="conditional-average-treatment-effect-cate" class="level3">
+<h3 class="anchored" data-anchor-id="conditional-average-treatment-effect-cate">Conditional Average Treatment Effect (CATE)</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb55"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb55-1"><a href="#cb55-1" aria-hidden="true" tabindex="-1"></a>dat_h <span class="ot">&lt;-</span> synthetic_hims_data</span>
+<span id="cb55-2"><a href="#cb55-2" aria-hidden="true" tabindex="-1"></a>inel  <span class="ot">&lt;-</span> dat_h<span class="sc">$</span>prev_eligible <span class="sc">==</span> <span class="dv">0</span></span>
+<span id="cb55-3"><a href="#cb55-3" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb55-4"><a href="#cb55-4" aria-hidden="true" tabindex="-1"></a>disabled  <span class="ot">&lt;-</span> <span class="fu">pmax</span>(dat_h<span class="sc">$</span>disabling, dat_h<span class="sc">$</span>phys_disab) <span class="sc">==</span> <span class="dv">1</span></span>
+<span id="cb55-5"><a href="#cb55-5" aria-hidden="true" tabindex="-1"></a>substance <span class="ot">&lt;-</span> dat_h<span class="sc">$</span>alcohol <span class="sc">==</span> <span class="dv">1</span> <span class="sc">|</span> dat_h<span class="sc">$</span>drug <span class="sc">==</span> <span class="dv">1</span></span>
+<span id="cb55-6"><a href="#cb55-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb55-7"><a href="#cb55-7" aria-hidden="true" tabindex="-1"></a><span class="co"># The paper's nine subgroups, in the paper's order, defined from our columns</span></span>
+<span id="cb55-8"><a href="#cb55-8" aria-hidden="true" tabindex="-1"></a>groups <span class="ot">&lt;-</span> <span class="fu">list</span>(</span>
+<span id="cb55-9"><a href="#cb55-9" aria-hidden="true" tabindex="-1"></a>  <span class="st">"Two of: Disability,</span><span class="sc">\n</span><span class="st">Alcohol or Drug Abuse"</span>       <span class="ot">=</span> dat_h<span class="sc">$</span>comorbid <span class="sc">==</span> <span class="dv">1</span>,</span>
+<span id="cb55-10"><a href="#cb55-10" aria-hidden="true" tabindex="-1"></a>  <span class="st">"Drug Abuse"</span>                                       <span class="ot">=</span> dat_h<span class="sc">$</span>drug <span class="sc">==</span> <span class="dv">1</span>,</span>
+<span id="cb55-11"><a href="#cb55-11" aria-hidden="true" tabindex="-1"></a>  <span class="st">"Alcohol Abuse"</span>                                    <span class="ot">=</span> dat_h<span class="sc">$</span>alcohol <span class="sc">==</span> <span class="dv">1</span>,</span>
+<span id="cb55-12"><a href="#cb55-12" aria-hidden="true" tabindex="-1"></a>  <span class="st">"Single, No Comorbid</span><span class="sc">\n</span><span class="st">Disability and</span><span class="sc">\n</span><span class="st">Substance Abuse"</span> <span class="ot">=</span> dat_h<span class="sc">$</span>members <span class="sc">==</span> <span class="dv">1</span> <span class="sc">&amp;</span> dat_h<span class="sc">$</span>comorbid <span class="sc">==</span> <span class="dv">0</span>,</span>
+<span id="cb55-13"><a href="#cb55-13" aria-hidden="true" tabindex="-1"></a>  <span class="st">"Disabled"</span>                                         <span class="ot">=</span> disabled,</span>
+<span id="cb55-14"><a href="#cb55-14" aria-hidden="true" tabindex="-1"></a>  <span class="st">"Youth No Disability</span><span class="sc">\n</span><span class="st">or Substance Abuse</span><span class="sc">\n</span><span class="st">or Children"</span> <span class="ot">=</span> dat_h<span class="sc">$</span>age <span class="sc">&lt;=</span> <span class="dv">24</span> <span class="sc">&amp;</span> <span class="sc">!</span>disabled <span class="sc">&amp;</span> <span class="sc">!</span>substance <span class="sc">&amp;</span> dat_h<span class="sc">$</span>children <span class="sc">==</span> <span class="dv">0</span>,</span>
+<span id="cb55-15"><a href="#cb55-15" aria-hidden="true" tabindex="-1"></a>  <span class="st">"Mental Health</span><span class="sc">\n</span><span class="st">Condition"</span>                         <span class="ot">=</span> dat_h<span class="sc">$</span>mental_health <span class="sc">==</span> <span class="dv">1</span>,</span>
+<span id="cb55-16"><a href="#cb55-16" aria-hidden="true" tabindex="-1"></a>  <span class="st">"Disabled No</span><span class="sc">\n</span><span class="st">Substance Abuse"</span>                     <span class="ot">=</span> disabled <span class="sc">&amp;</span> <span class="sc">!</span>substance,</span>
+<span id="cb55-17"><a href="#cb55-17" aria-hidden="true" tabindex="-1"></a>  <span class="st">"Family No Disability</span><span class="sc">\n</span><span class="st">or Substance Abuse"</span>         <span class="ot">=</span> dat_h<span class="sc">$</span>family <span class="sc">==</span> <span class="dv">1</span> <span class="sc">&amp;</span> <span class="sc">!</span>disabled <span class="sc">&amp;</span> <span class="sc">!</span>substance</span>
+<span id="cb55-18"><a href="#cb55-18" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb55-19"><a href="#cb55-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb55-20"><a href="#cb55-20" aria-hidden="true" tabindex="-1"></a><span class="co"># CATE of TH − RRH for a group, in probability units like the paper's axis</span></span>
+<span id="cb55-21"><a href="#cb55-21" aria-hidden="true" tabindex="-1"></a>cate_prob <span class="ot">&lt;-</span> <span class="cf">function</span>(label, rows) {</span>
+<span id="cb55-22"><a href="#cb55-22" aria-hidden="true" tabindex="-1"></a>  d <span class="ot">&lt;-</span> <span class="fu">rowMeans</span>(P<span class="sc">$</span>TH[, rows, <span class="at">drop =</span> <span class="cn">FALSE</span>] <span class="sc">-</span> P<span class="sc">$</span>RRH[, rows, <span class="at">drop =</span> <span class="cn">FALSE</span>])</span>
+<span id="cb55-23"><a href="#cb55-23" aria-hidden="true" tabindex="-1"></a>  <span class="fu">tibble</span>(<span class="at">test =</span> label, <span class="at">mean =</span> <span class="fu">mean</span>(d), <span class="at">lo =</span> <span class="fu">quantile</span>(d, <span class="fl">0.025</span>), <span class="at">hi =</span> <span class="fu">quantile</span>(d, <span class="fl">0.975</span>))</span>
+<span id="cb55-24"><a href="#cb55-24" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb55-25"><a href="#cb55-25" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb55-26"><a href="#cb55-26" aria-hidden="true" tabindex="-1"></a>ate <span class="ot">&lt;-</span> <span class="fu">mean</span>(<span class="fu">rowMeans</span>(P<span class="sc">$</span>TH[, inel] <span class="sc">-</span> P<span class="sc">$</span>RRH[, inel]))   <span class="co"># the dashed line</span></span>
+<span id="cb55-27"><a href="#cb55-27" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb55-28"><a href="#cb55-28" aria-hidden="true" tabindex="-1"></a>cate_fig <span class="ot">&lt;-</span> <span class="fu">imap_dfr</span>(groups, <span class="sc">~</span> <span class="fu">cate_prob</span>(.y, inel <span class="sc">&amp;</span> .x)) <span class="sc">%&gt;%</span></span>
+<span id="cb55-29"><a href="#cb55-29" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">test   =</span> <span class="fu">factor</span>(test, <span class="at">levels =</span> <span class="fu">names</span>(groups)),</span>
+<span id="cb55-30"><a href="#cb55-30" aria-hidden="true" tabindex="-1"></a>         <span class="at">better =</span> <span class="fu">if_else</span>(mean <span class="sc">&lt;</span> ate, <span class="st">"Better than Average in TH"</span>,</span>
+<span id="cb55-31"><a href="#cb55-31" aria-hidden="true" tabindex="-1"></a>                          <span class="st">"Better than Average in RRH"</span>))</span>
+<span id="cb55-32"><a href="#cb55-32" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb55-33"><a href="#cb55-33" aria-hidden="true" tabindex="-1"></a><span class="fu">ggplot</span>(cate_fig, <span class="fu">aes</span>(test, mean, <span class="at">color =</span> better)) <span class="sc">+</span></span>
+<span id="cb55-34"><a href="#cb55-34" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_hline</span>(<span class="at">yintercept =</span> ate, <span class="at">linetype =</span> <span class="st">"dashed"</span>) <span class="sc">+</span></span>
+<span id="cb55-35"><a href="#cb55-35" aria-hidden="true" tabindex="-1"></a>  <span class="fu">geom_pointrange</span>(<span class="fu">aes</span>(<span class="at">ymin =</span> lo, <span class="at">ymax =</span> hi)) <span class="sc">+</span></span>
+<span id="cb55-36"><a href="#cb55-36" aria-hidden="true" tabindex="-1"></a>  <span class="fu">scale_color_manual</span>(<span class="at">values =</span> <span class="fu">c</span>(<span class="st">"Better than Average in TH"</span>  <span class="ot">=</span> <span class="st">"#6CB4F0"</span>,</span>
+<span id="cb55-37"><a href="#cb55-37" aria-hidden="true" tabindex="-1"></a>                                <span class="st">"Better than Average in RRH"</span> <span class="ot">=</span> <span class="st">"#8E3B8E"</span>)) <span class="sc">+</span></span>
+<span id="cb55-38"><a href="#cb55-38" aria-hidden="true" tabindex="-1"></a>  <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Test"</span>, <span class="at">y =</span> <span class="st">"Conditional Average Treatment Effect"</span>, <span class="at">color =</span> <span class="cn">NULL</span>) <span class="sc">+</span></span>
+<span id="cb55-39"><a href="#cb55-39" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme_bw</span>() <span class="sc">+</span></span>
+<span id="cb55-40"><a href="#cb55-40" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"bottom"</span>, <span class="at">panel.grid.minor =</span> <span class="fu">element_blank</span>())</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output-display">
+<div>
+<figure class="figure">
+<p><img src="BART_files/figure-html/unnamed-chunk-19-1.png" class="img-fluid figure-img" width="672"></p>
+</figure>
+</div>
+</div>
+</div>
+</section>
+<section id="app" class="level3">
+<h3 class="anchored" data-anchor-id="app">App</h3>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb56"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb56-1"><a href="#cb56-1" aria-hidden="true" tabindex="-1"></a><span class="co">#install.packages(c("dbarts", "ggalluvial", "pROC"))</span></span>
+<span id="cb56-2"><a href="#cb56-2" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(shiny)</span>
+<span id="cb56-3"><a href="#cb56-3" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(tidyverse)</span>
+<span id="cb56-4"><a href="#cb56-4" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(dbarts)</span>
+<span id="cb56-5"><a href="#cb56-5" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(here)</span>
+<span id="cb56-6"><a href="#cb56-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-7"><a href="#cb56-7" aria-hidden="true" tabindex="-1"></a>svc        <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="st">"ES"</span>, <span class="st">"TH"</span>, <span class="st">"RRH"</span>, <span class="st">"Prev"</span>)</span>
+<span id="cb56-8"><a href="#cb56-8" aria-hidden="true" tabindex="-1"></a>svc_name   <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="at">ES =</span> <span class="st">"Emergency Shelter"</span>, <span class="at">TH =</span> <span class="st">"Transitional Housing"</span>,</span>
+<span id="cb56-9"><a href="#cb56-9" aria-hidden="true" tabindex="-1"></a>                <span class="at">RRH =</span> <span class="st">"Rapid Re-Housing"</span>, <span class="at">Prev =</span> <span class="st">"Homelessness Prevention"</span>)</span>
+<span id="cb56-10"><a href="#cb56-10" aria-hidden="true" tabindex="-1"></a>svc_col    <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="at">ES =</span> <span class="st">"#9AA5B1"</span>, <span class="at">TH =</span> <span class="st">"#2A6F97"</span>, <span class="at">RRH =</span> <span class="st">"#E07A5F"</span>, <span class="at">Prev =</span> <span class="st">"#3A9D6E"</span>)</span>
+<span id="cb56-11"><a href="#cb56-11" aria-hidden="true" tabindex="-1"></a><span class="co"># approximate cost per household, from the paper's Table 3 (total / households served)</span></span>
+<span id="cb56-12"><a href="#cb56-12" aria-hidden="true" tabindex="-1"></a>svc_cost   <span class="ot">&lt;-</span> <span class="fu">c</span>(<span class="at">ES =</span> <span class="fl">674.97</span>, <span class="at">TH =</span> <span class="fl">1414.65</span>, <span class="at">RRH =</span> <span class="fl">800.91</span>, <span class="at">Prev =</span> <span class="fl">146.67</span>)</span>
+<span id="cb56-13"><a href="#cb56-13" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-14"><a href="#cb56-14" aria-hidden="true" tabindex="-1"></a>hh <span class="ot">&lt;-</span> <span class="fu">read_csv</span>(<span class="fu">here</span>(<span class="st">"data/synthetic_hmis.csv"</span>)) <span class="sc">%&gt;%</span></span>
+<span id="cb56-15"><a href="#cb56-15" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="at">service =</span> <span class="fu">factor</span>(service, <span class="at">levels =</span> svc))</span>
+<span id="cb56-16"><a href="#cb56-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-17"><a href="#cb56-17" aria-hidden="true" tabindex="-1"></a>X <span class="ot">&lt;-</span> hh <span class="sc">%&gt;%</span></span>
+<span id="cb56-18"><a href="#cb56-18" aria-hidden="true" tabindex="-1"></a>  <span class="fu">select</span>(<span class="sc">-</span>id, <span class="sc">-</span>reentry) <span class="sc">%&gt;%</span></span>
+<span id="cb56-19"><a href="#cb56-19" aria-hidden="true" tabindex="-1"></a>  <span class="fu">mutate</span>(<span class="fu">across</span>(<span class="fu">c</span>(race, housing_status, prior_residence), as.factor))</span>
+<span id="cb56-20"><a href="#cb56-20" aria-hidden="true" tabindex="-1"></a>fac_cols <span class="ot">&lt;-</span> <span class="fu">names</span>(X)[<span class="fu">sapply</span>(X, is.factor)]</span>
+<span id="cb56-21"><a href="#cb56-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-22"><a href="#cb56-22" aria-hidden="true" tabindex="-1"></a>design <span class="ot">&lt;-</span> <span class="cf">function</span>(d) {</span>
+<span id="cb56-23"><a href="#cb56-23" aria-hidden="true" tabindex="-1"></a>  <span class="fu">model.matrix</span>(<span class="sc">~</span> . <span class="sc">-</span> <span class="dv">1</span>, <span class="at">data =</span> d,</span>
+<span id="cb56-24"><a href="#cb56-24" aria-hidden="true" tabindex="-1"></a>               <span class="at">contrasts.arg =</span> <span class="fu">lapply</span>(d[fac_cols], contrasts, <span class="at">contrasts =</span> <span class="cn">FALSE</span>))</span>
+<span id="cb56-25"><a href="#cb56-25" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb56-26"><a href="#cb56-26" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-27"><a href="#cb56-27" aria-hidden="true" tabindex="-1"></a><span class="fu">message</span>(<span class="st">"Fitting BART (one time)..."</span>)</span>
+<span id="cb56-28"><a href="#cb56-28" aria-hidden="true" tabindex="-1"></a>Xm  <span class="ot">&lt;-</span> <span class="fu">design</span>(X)</span>
+<span id="cb56-29"><a href="#cb56-29" aria-hidden="true" tabindex="-1"></a>dat <span class="ot">&lt;-</span> <span class="fu">data.frame</span>(<span class="at">reentry =</span> hh<span class="sc">$</span>reentry, Xm)</span>
+<span id="cb56-30"><a href="#cb56-30" aria-hidden="true" tabindex="-1"></a>fit <span class="ot">&lt;-</span> <span class="fu">bart2</span>(reentry <span class="sc">~</span> ., <span class="at">data =</span> dat,</span>
+<span id="cb56-31"><a href="#cb56-31" aria-hidden="true" tabindex="-1"></a>             <span class="at">n.trees =</span> <span class="dv">200</span>, <span class="at">n.chains =</span> <span class="dv">4</span>, <span class="at">n.burn =</span> <span class="dv">500</span>, <span class="at">n.samples =</span> <span class="dv">250</span>,</span>
+<span id="cb56-32"><a href="#cb56-32" aria-hidden="true" tabindex="-1"></a>             <span class="at">keepTrees =</span> <span class="cn">TRUE</span>, <span class="at">combineChains =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb56-33"><a href="#cb56-33" aria-hidden="true" tabindex="-1"></a>             <span class="at">n.threads =</span> <span class="fu">max</span>(<span class="dv">1</span>, <span class="fu">min</span>(<span class="dv">4</span>, parallel<span class="sc">::</span><span class="fu">detectCores</span>())),</span>
+<span id="cb56-34"><a href="#cb56-34" aria-hidden="true" tabindex="-1"></a>             <span class="at">seed =</span> <span class="dv">84735</span>, <span class="at">verbose =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb56-35"><a href="#cb56-35" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-36"><a href="#cb56-36" aria-hidden="true" tabindex="-1"></a><span class="co"># Precompute the average TH - RRH effect for each (eligible, family, comorbid) group</span></span>
+<span id="cb56-37"><a href="#cb56-37" aria-hidden="true" tabindex="-1"></a>pred_all <span class="ot">&lt;-</span> <span class="cf">function</span>(s) {</span>
+<span id="cb56-38"><a href="#cb56-38" aria-hidden="true" tabindex="-1"></a>  nd <span class="ot">&lt;-</span> X</span>
+<span id="cb56-39"><a href="#cb56-39" aria-hidden="true" tabindex="-1"></a>  nd<span class="sc">$</span>service <span class="ot">&lt;-</span> <span class="fu">factor</span>(s, <span class="at">levels =</span> svc)</span>
+<span id="cb56-40"><a href="#cb56-40" aria-hidden="true" tabindex="-1"></a>  <span class="fu">predict</span>(fit, <span class="fu">as.data.frame</span>(<span class="fu">design</span>(nd)), <span class="at">type =</span> <span class="st">"ev"</span>)</span>
+<span id="cb56-41"><a href="#cb56-41" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb56-42"><a href="#cb56-42" aria-hidden="true" tabindex="-1"></a>grp_key <span class="ot">&lt;-</span> <span class="fu">with</span>(hh, <span class="fu">paste</span>(<span class="fu">as.integer</span>(prev_eligible), <span class="fu">as.integer</span>(family), <span class="fu">as.integer</span>(comorbid)))</span>
+<span id="cb56-43"><a href="#cb56-43" aria-hidden="true" tabindex="-1"></a>.pth <span class="ot">&lt;-</span> <span class="fu">pred_all</span>(<span class="st">"TH"</span>)</span>
+<span id="cb56-44"><a href="#cb56-44" aria-hidden="true" tabindex="-1"></a>.prr <span class="ot">&lt;-</span> <span class="fu">pred_all</span>(<span class="st">"RRH"</span>)</span>
+<span id="cb56-45"><a href="#cb56-45" aria-hidden="true" tabindex="-1"></a>group_cate <span class="ot">&lt;-</span> <span class="fu">map</span>(<span class="fu">split</span>(<span class="fu">seq_len</span>(<span class="fu">nrow</span>(hh)), grp_key),</span>
+<span id="cb56-46"><a href="#cb56-46" aria-hidden="true" tabindex="-1"></a>                  <span class="sc">~</span> <span class="dv">100</span> <span class="sc">*</span> <span class="fu">rowMeans</span>(.pth[, .x, <span class="at">drop =</span> <span class="cn">FALSE</span>] <span class="sc">-</span> .prr[, .x, <span class="at">drop =</span> <span class="cn">FALSE</span>]))</span>
+<span id="cb56-47"><a href="#cb56-47" aria-hidden="true" tabindex="-1"></a>group_n <span class="ot">&lt;-</span> <span class="fu">table</span>(grp_key)</span>
+<span id="cb56-48"><a href="#cb56-48" aria-hidden="true" tabindex="-1"></a><span class="fu">rm</span>(.pth, .prr); <span class="fu">invisible</span>(<span class="fu">gc</span>())</span>
+<span id="cb56-49"><a href="#cb56-49" aria-hidden="true" tabindex="-1"></a><span class="fu">message</span>(<span class="st">"Ready."</span>)</span>
+<span id="cb56-50"><a href="#cb56-50" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-51"><a href="#cb56-51" aria-hidden="true" tabindex="-1"></a><span class="do">## ------------------------------------------------------------</span></span>
+<span id="cb56-52"><a href="#cb56-52" aria-hidden="true" tabindex="-1"></a><span class="do">## 2. Helpers</span></span>
+<span id="cb56-53"><a href="#cb56-53" aria-hidden="true" tabindex="-1"></a><span class="do">## ------------------------------------------------------------</span></span>
+<span id="cb56-54"><a href="#cb56-54" aria-hidden="true" tabindex="-1"></a>fmt  <span class="ot">&lt;-</span> <span class="cf">function</span>(x, <span class="at">d =</span> <span class="dv">1</span>) <span class="fu">formatC</span>(x, <span class="at">format =</span> <span class="st">"f"</span>, <span class="at">digits =</span> d)</span>
+<span id="cb56-55"><a href="#cb56-55" aria-hidden="true" tabindex="-1"></a>pct  <span class="ot">&lt;-</span> <span class="cf">function</span>(x, <span class="at">d =</span> <span class="dv">0</span>) <span class="fu">paste0</span>(<span class="fu">formatC</span>(<span class="dv">100</span> <span class="sc">*</span> x, <span class="at">format =</span> <span class="st">"f"</span>, <span class="at">digits =</span> d), <span class="st">"%"</span>)</span>
+<span id="cb56-56"><a href="#cb56-56" aria-hidden="true" tabindex="-1"></a>sgn  <span class="ot">&lt;-</span> <span class="cf">function</span>(x, <span class="at">d =</span> <span class="dv">1</span>) <span class="fu">paste0</span>(<span class="fu">ifelse</span>(x <span class="sc">&gt;</span> <span class="dv">0</span>, <span class="st">"+"</span>, <span class="st">""</span>), <span class="fu">fmt</span>(x, d))</span>
+<span id="cb56-57"><a href="#cb56-57" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-58"><a href="#cb56-58" aria-hidden="true" tabindex="-1"></a><span class="co"># Build the 4-row data frame (one row per service) for a household</span></span>
+<span id="cb56-59"><a href="#cb56-59" aria-hidden="true" tabindex="-1"></a>household_rows <span class="ot">&lt;-</span> <span class="cf">function</span>(i) {</span>
+<span id="cb56-60"><a href="#cb56-60" aria-hidden="true" tabindex="-1"></a>  r <span class="ot">&lt;-</span> X[<span class="dv">1</span>, ]</span>
+<span id="cb56-61"><a href="#cb56-61" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>prev_eligible    <span class="ot">&lt;-</span> <span class="fu">as.numeric</span>(i<span class="sc">$</span>eligible)</span>
+<span id="cb56-62"><a href="#cb56-62" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>housing_status   <span class="ot">&lt;-</span> <span class="fu">factor</span>(i<span class="sc">$</span>housing_status,  <span class="at">levels =</span> <span class="fu">levels</span>(X<span class="sc">$</span>housing_status))</span>
+<span id="cb56-63"><a href="#cb56-63" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>prior_residence  <span class="ot">&lt;-</span> <span class="fu">factor</span>(i<span class="sc">$</span>prior_residence, <span class="at">levels =</span> <span class="fu">levels</span>(X<span class="sc">$</span>prior_residence))</span>
+<span id="cb56-64"><a href="#cb56-64" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>race             <span class="ot">&lt;-</span> <span class="fu">factor</span>(i<span class="sc">$</span>race,            <span class="at">levels =</span> <span class="fu">levels</span>(X<span class="sc">$</span>race))</span>
+<span id="cb56-65"><a href="#cb56-65" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>age              <span class="ot">&lt;-</span> i<span class="sc">$</span>age</span>
+<span id="cb56-66"><a href="#cb56-66" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>income           <span class="ot">&lt;-</span> i<span class="sc">$</span>income</span>
+<span id="cb56-67"><a href="#cb56-67" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>calls            <span class="ot">&lt;-</span> i<span class="sc">$</span>calls</span>
+<span id="cb56-68"><a href="#cb56-68" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>wait_days        <span class="ot">&lt;-</span> i<span class="sc">$</span>wait_days</span>
+<span id="cb56-69"><a href="#cb56-69" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>children         <span class="ot">&lt;-</span> i<span class="sc">$</span>children</span>
+<span id="cb56-70"><a href="#cb56-70" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>spouse           <span class="ot">&lt;-</span> <span class="fu">as.numeric</span>(i<span class="sc">$</span>spouse)</span>
+<span id="cb56-71"><a href="#cb56-71" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>female           <span class="ot">&lt;-</span> <span class="fu">as.numeric</span>(i<span class="sc">$</span>female)</span>
+<span id="cb56-72"><a href="#cb56-72" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>veteran          <span class="ot">&lt;-</span> <span class="fu">as.numeric</span>(i<span class="sc">$</span>veteran)</span>
+<span id="cb56-73"><a href="#cb56-73" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>disabling        <span class="ot">&lt;-</span> <span class="fu">as.numeric</span>(i<span class="sc">$</span>disabling)</span>
+<span id="cb56-74"><a href="#cb56-74" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>phys_disab       <span class="ot">&lt;-</span> <span class="fu">as.numeric</span>(i<span class="sc">$</span>phys_disab)</span>
+<span id="cb56-75"><a href="#cb56-75" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>chronic_health   <span class="ot">&lt;-</span> <span class="fu">as.numeric</span>(i<span class="sc">$</span>chronic_health)</span>
+<span id="cb56-76"><a href="#cb56-76" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>mental_health    <span class="ot">&lt;-</span> <span class="fu">as.numeric</span>(i<span class="sc">$</span>mental_health)</span>
+<span id="cb56-77"><a href="#cb56-77" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>alcohol          <span class="ot">&lt;-</span> <span class="fu">as.numeric</span>(i<span class="sc">$</span>alcohol)</span>
+<span id="cb56-78"><a href="#cb56-78" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>drug             <span class="ot">&lt;-</span> <span class="fu">as.numeric</span>(i<span class="sc">$</span>drug)</span>
+<span id="cb56-79"><a href="#cb56-79" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>chronic_homeless <span class="ot">&lt;-</span> <span class="fu">as.numeric</span>(i<span class="sc">$</span>chronic_homeless)</span>
+<span id="cb56-80"><a href="#cb56-80" aria-hidden="true" tabindex="-1"></a>  <span class="co"># things not on the form: typical values</span></span>
+<span id="cb56-81"><a href="#cb56-81" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>hispanic <span class="ot">&lt;-</span> <span class="dv">0</span>; r<span class="sc">$</span>dv_survivor <span class="ot">&lt;-</span> <span class="dv">0</span>; r<span class="sc">$</span>unrel_adults <span class="ot">&lt;-</span> <span class="dv">0</span>; r<span class="sc">$</span>unrel_children <span class="ot">&lt;-</span> <span class="dv">0</span></span>
+<span id="cb56-82"><a href="#cb56-82" aria-hidden="true" tabindex="-1"></a>  <span class="co"># derived exactly as in the data</span></span>
+<span id="cb56-83"><a href="#cb56-83" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>members  <span class="ot">&lt;-</span> <span class="dv">1</span> <span class="sc">+</span> r<span class="sc">$</span>spouse <span class="sc">+</span> r<span class="sc">$</span>children</span>
+<span id="cb56-84"><a href="#cb56-84" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>family   <span class="ot">&lt;-</span> <span class="fu">as.numeric</span>(r<span class="sc">$</span>children <span class="sc">&gt;=</span> <span class="dv">1</span>)</span>
+<span id="cb56-85"><a href="#cb56-85" aria-hidden="true" tabindex="-1"></a>  r<span class="sc">$</span>comorbid <span class="ot">&lt;-</span> <span class="fu">as.numeric</span>(<span class="fu">max</span>(r<span class="sc">$</span>disabling, r<span class="sc">$</span>phys_disab) <span class="sc">+</span> r<span class="sc">$</span>alcohol <span class="sc">+</span> r<span class="sc">$</span>drug <span class="sc">&gt;=</span> <span class="dv">2</span>)</span>
+<span id="cb56-86"><a href="#cb56-86" aria-hidden="true" tabindex="-1"></a>  <span class="fu">map_dfr</span>(svc, <span class="cf">function</span>(s) { x <span class="ot">&lt;-</span> r; x<span class="sc">$</span>service <span class="ot">&lt;-</span> <span class="fu">factor</span>(s, <span class="at">levels =</span> svc); x })</span>
+<span id="cb56-87"><a href="#cb56-87" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb56-88"><a href="#cb56-88" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-89"><a href="#cb56-89" aria-hidden="true" tabindex="-1"></a><span class="co"># 1000 posterior draws of reentry probability, one column per available service</span></span>
+<span id="cb56-90"><a href="#cb56-90" aria-hidden="true" tabindex="-1"></a>household_draws <span class="ot">&lt;-</span> <span class="cf">function</span>(i) {</span>
+<span id="cb56-91"><a href="#cb56-91" aria-hidden="true" tabindex="-1"></a>  rows <span class="ot">&lt;-</span> <span class="fu">household_rows</span>(i)</span>
+<span id="cb56-92"><a href="#cb56-92" aria-hidden="true" tabindex="-1"></a>  pr <span class="ot">&lt;-</span> <span class="fu">predict</span>(fit, <span class="fu">as.data.frame</span>(<span class="fu">design</span>(rows)), <span class="at">type =</span> <span class="st">"ev"</span>)</span>
+<span id="cb56-93"><a href="#cb56-93" aria-hidden="true" tabindex="-1"></a>  <span class="fu">colnames</span>(pr) <span class="ot">&lt;-</span> svc</span>
+<span id="cb56-94"><a href="#cb56-94" aria-hidden="true" tabindex="-1"></a>  avail <span class="ot">&lt;-</span> <span class="cf">if</span> (<span class="fu">isTRUE</span>(i<span class="sc">$</span>eligible)) svc <span class="cf">else</span> <span class="fu">c</span>(<span class="st">"ES"</span>, <span class="st">"TH"</span>, <span class="st">"RRH"</span>)</span>
+<span id="cb56-95"><a href="#cb56-95" aria-hidden="true" tabindex="-1"></a>  pr[, avail, drop <span class="ot">=</span> <span class="cn">FALSE</span>]</span>
+<span id="cb56-96"><a href="#cb56-96" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb56-97"><a href="#cb56-97" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-98"><a href="#cb56-98" aria-hidden="true" tabindex="-1"></a>summarize_draws <span class="ot">&lt;-</span> <span class="cf">function</span>(d) {</span>
+<span id="cb56-99"><a href="#cb56-99" aria-hidden="true" tabindex="-1"></a>  best_draw <span class="ot">&lt;-</span> <span class="fu">colnames</span>(d)[<span class="fu">max.col</span>(<span class="sc">-</span>d, <span class="at">ties.method =</span> <span class="st">"first"</span>)]</span>
+<span id="cb56-100"><a href="#cb56-100" aria-hidden="true" tabindex="-1"></a>  <span class="fu">tibble</span>(<span class="at">service =</span> <span class="fu">colnames</span>(d),</span>
+<span id="cb56-101"><a href="#cb56-101" aria-hidden="true" tabindex="-1"></a>         <span class="at">mean =</span> <span class="fu">colMeans</span>(d),</span>
+<span id="cb56-102"><a href="#cb56-102" aria-hidden="true" tabindex="-1"></a>         <span class="at">lo   =</span> <span class="fu">apply</span>(d, <span class="dv">2</span>, quantile, <span class="fl">0.025</span>),</span>
+<span id="cb56-103"><a href="#cb56-103" aria-hidden="true" tabindex="-1"></a>         <span class="at">hi   =</span> <span class="fu">apply</span>(d, <span class="dv">2</span>, quantile, <span class="fl">0.975</span>),</span>
+<span id="cb56-104"><a href="#cb56-104" aria-hidden="true" tabindex="-1"></a>         <span class="at">p_best =</span> <span class="fu">as.numeric</span>(<span class="fu">table</span>(<span class="fu">factor</span>(best_draw, <span class="at">levels =</span> <span class="fu">colnames</span>(d)))) <span class="sc">/</span> <span class="fu">nrow</span>(d),</span>
+<span id="cb56-105"><a href="#cb56-105" aria-hidden="true" tabindex="-1"></a>         <span class="at">cost =</span> svc_cost[<span class="fu">colnames</span>(d)]) <span class="sc">%&gt;%</span></span>
+<span id="cb56-106"><a href="#cb56-106" aria-hidden="true" tabindex="-1"></a>    <span class="fu">arrange</span>(mean)</span>
+<span id="cb56-107"><a href="#cb56-107" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb56-108"><a href="#cb56-108" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-109"><a href="#cb56-109" aria-hidden="true" tabindex="-1"></a><span class="do">## ------------------------------------------------------------</span></span>
+<span id="cb56-110"><a href="#cb56-110" aria-hidden="true" tabindex="-1"></a><span class="do">## 3. Plain-language recommendation</span></span>
+<span id="cb56-111"><a href="#cb56-111" aria-hidden="true" tabindex="-1"></a><span class="do">## ------------------------------------------------------------</span></span>
+<span id="cb56-112"><a href="#cb56-112" aria-hidden="true" tabindex="-1"></a>recommendation_html <span class="ot">&lt;-</span> <span class="cf">function</span>(d, s, i) {</span>
+<span id="cb56-113"><a href="#cb56-113" aria-hidden="true" tabindex="-1"></a>  best   <span class="ot">&lt;-</span> s<span class="sc">$</span>service[<span class="dv">1</span>]</span>
+<span id="cb56-114"><a href="#cb56-114" aria-hidden="true" tabindex="-1"></a>  second <span class="ot">&lt;-</span> s<span class="sc">$</span>service[<span class="dv">2</span>]</span>
+<span id="cb56-115"><a href="#cb56-115" aria-hidden="true" tabindex="-1"></a>  pb     <span class="ot">&lt;-</span> s<span class="sc">$</span>p_best[<span class="dv">1</span>]</span>
+<span id="cb56-116"><a href="#cb56-116" aria-hidden="true" tabindex="-1"></a>  diff   <span class="ot">&lt;-</span> <span class="dv">100</span> <span class="sc">*</span> (d[, second] <span class="sc">-</span> d[, best])        <span class="co"># &gt; 0 means `best` has lower reentry</span></span>
+<span id="cb56-117"><a href="#cb56-117" aria-hidden="true" tabindex="-1"></a>  d_mean <span class="ot">&lt;-</span> <span class="fu">mean</span>(diff); d_lo <span class="ot">&lt;-</span> <span class="fu">quantile</span>(diff, <span class="fl">0.025</span>); d_hi <span class="ot">&lt;-</span> <span class="fu">quantile</span>(diff, <span class="fl">0.975</span>)</span>
+<span id="cb56-118"><a href="#cb56-118" aria-hidden="true" tabindex="-1"></a>  p_better <span class="ot">&lt;-</span> <span class="fu">mean</span>(diff <span class="sc">&gt;</span> <span class="dv">0</span>)</span>
+<span id="cb56-119"><a href="#cb56-119" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb56-120"><a href="#cb56-120" aria-hidden="true" tabindex="-1"></a>  strength <span class="ot">&lt;-</span> <span class="cf">if</span> (pb <span class="sc">&gt;=</span> <span class="fl">0.80</span>) <span class="st">"clear"</span></span>
+<span id="cb56-121"><a href="#cb56-121" aria-hidden="true" tabindex="-1"></a>  <span class="cf">else</span> <span class="cf">if</span> (pb <span class="sc">&gt;=</span> <span class="fl">0.55</span>) <span class="st">"leaning"</span></span>
+<span id="cb56-122"><a href="#cb56-122" aria-hidden="true" tabindex="-1"></a>  <span class="cf">else</span> <span class="st">"toss-up"</span></span>
+<span id="cb56-123"><a href="#cb56-123" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb56-124"><a href="#cb56-124" aria-hidden="true" tabindex="-1"></a>  headline <span class="ot">&lt;-</span> <span class="cf">switch</span>(strength,</span>
+<span id="cb56-125"><a href="#cb56-125" aria-hidden="true" tabindex="-1"></a>                     <span class="at">clear   =</span> <span class="fu">paste0</span>(<span class="st">"Recommended: "</span>, svc_name[best]),</span>
+<span id="cb56-126"><a href="#cb56-126" aria-hidden="true" tabindex="-1"></a>                     <span class="at">leaning =</span> <span class="fu">paste0</span>(<span class="st">"Leaning toward: "</span>, svc_name[best]),</span>
+<span id="cb56-127"><a href="#cb56-127" aria-hidden="true" tabindex="-1"></a>                     <span class="st">`</span><span class="at">toss-up</span><span class="st">`</span> <span class="ot">=</span> <span class="fu">paste0</span>(<span class="st">"Too close to call. Slight edge: "</span>, svc_name[best]))</span>
+<span id="cb56-128"><a href="#cb56-128" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb56-129"><a href="#cb56-129" aria-hidden="true" tabindex="-1"></a>  badge_col <span class="ot">&lt;-</span> <span class="cf">switch</span>(strength, <span class="at">clear =</span> <span class="st">"#2E7D32"</span>, <span class="at">leaning =</span> <span class="st">"#B26A00"</span>, <span class="st">`</span><span class="at">toss-up</span><span class="st">`</span> <span class="ot">=</span> <span class="st">"#6B7280"</span>)</span>
+<span id="cb56-130"><a href="#cb56-130" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb56-131"><a href="#cb56-131" aria-hidden="true" tabindex="-1"></a>  s1 <span class="ot">&lt;-</span> <span class="fu">paste0</span>(<span class="st">"The model predicts a &lt;b&gt;"</span>, <span class="fu">pct</span>(s<span class="sc">$</span>mean[<span class="dv">1</span>]), <span class="st">"&lt;/b&gt; chance this household needs homeless services "</span>,</span>
+<span id="cb56-132"><a href="#cb56-132" aria-hidden="true" tabindex="-1"></a>               <span class="st">"again within 2 years under &lt;b&gt;"</span>, svc_name[best], <span class="st">"&lt;/b&gt; (95% interval "</span>,</span>
+<span id="cb56-133"><a href="#cb56-133" aria-hidden="true" tabindex="-1"></a>               <span class="fu">pct</span>(s<span class="sc">$</span>lo[<span class="dv">1</span>]), <span class="st">" to "</span>, <span class="fu">pct</span>(s<span class="sc">$</span>hi[<span class="dv">1</span>]), <span class="st">"), compared with &lt;b&gt;"</span>, <span class="fu">pct</span>(s<span class="sc">$</span>mean[<span class="dv">2</span>]),</span>
+<span id="cb56-134"><a href="#cb56-134" aria-hidden="true" tabindex="-1"></a>               <span class="st">"&lt;/b&gt; under "</span>, svc_name[second], <span class="st">"."</span>)</span>
+<span id="cb56-135"><a href="#cb56-135" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb56-136"><a href="#cb56-136" aria-hidden="true" tabindex="-1"></a>  s2 <span class="ot">&lt;-</span> <span class="fu">paste0</span>(svc_name[best], <span class="st">" had the lowest predicted reentry in &lt;b&gt;"</span>, <span class="fu">pct</span>(pb),</span>
+<span id="cb56-137"><a href="#cb56-137" aria-hidden="true" tabindex="-1"></a>               <span class="st">"&lt;/b&gt; of the 1,000 posterior draws. "</span>,</span>
+<span id="cb56-138"><a href="#cb56-138" aria-hidden="true" tabindex="-1"></a>               <span class="cf">switch</span>(strength,</span>
+<span id="cb56-139"><a href="#cb56-139" aria-hidden="true" tabindex="-1"></a>                      <span class="at">clear   =</span> <span class="st">"That is strong, consistent support within the model."</span>,</span>
+<span id="cb56-140"><a href="#cb56-140" aria-hidden="true" tabindex="-1"></a>                      <span class="at">leaning =</span> <span class="st">"That is moderate support: the best option changes in a meaningful share of draws."</span>,</span>
+<span id="cb56-141"><a href="#cb56-141" aria-hidden="true" tabindex="-1"></a>                      <span class="st">`</span><span class="at">toss-up</span><span class="st">`</span> <span class="ot">=</span> <span class="st">"The best option changes from draw to draw, so the model cannot separate the leading services for this household."</span>))</span>
+<span id="cb56-142"><a href="#cb56-142" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb56-143"><a href="#cb56-143" aria-hidden="true" tabindex="-1"></a>  s3 <span class="ot">&lt;-</span> <span class="fu">paste0</span>(<span class="st">"Choosing "</span>, svc_name[best], <span class="st">" over "</span>, svc_name[second], <span class="st">" lowers predicted reentry by about &lt;b&gt;"</span>,</span>
+<span id="cb56-144"><a href="#cb56-144" aria-hidden="true" tabindex="-1"></a>               <span class="fu">fmt</span>(d_mean), <span class="st">" percentage points&lt;/b&gt; (95% interval "</span>, <span class="fu">sgn</span>(d_lo), <span class="st">" to "</span>, <span class="fu">sgn</span>(d_hi),</span>
+<span id="cb56-145"><a href="#cb56-145" aria-hidden="true" tabindex="-1"></a>               <span class="st">"). The model puts &lt;b&gt;"</span>, <span class="fu">pct</span>(p_better), <span class="st">"&lt;/b&gt; probability on "</span>, svc_name[best],</span>
+<span id="cb56-146"><a href="#cb56-146" aria-hidden="true" tabindex="-1"></a>               <span class="st">" truly being better for this household."</span>)</span>
+<span id="cb56-147"><a href="#cb56-147" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb56-148"><a href="#cb56-148" aria-hidden="true" tabindex="-1"></a>  <span class="co"># cost note: a cheaper option the model cannot rule out as equally good</span></span>
+<span id="cb56-149"><a href="#cb56-149" aria-hidden="true" tabindex="-1"></a>  cheaper <span class="ot">&lt;-</span> s <span class="sc">%&gt;%</span> <span class="fu">filter</span>(service <span class="sc">!=</span> best, cost <span class="sc">&lt;</span> s<span class="sc">$</span>cost[<span class="dv">1</span>])</span>
+<span id="cb56-150"><a href="#cb56-150" aria-hidden="true" tabindex="-1"></a>  s4 <span class="ot">&lt;-</span> <span class="st">""</span></span>
+<span id="cb56-151"><a href="#cb56-151" aria-hidden="true" tabindex="-1"></a>  <span class="cf">for</span> (k <span class="cf">in</span> <span class="fu">seq_len</span>(<span class="fu">nrow</span>(cheaper))) {</span>
+<span id="cb56-152"><a href="#cb56-152" aria-hidden="true" tabindex="-1"></a>    alt <span class="ot">&lt;-</span> cheaper<span class="sc">$</span>service[k]</span>
+<span id="cb56-153"><a href="#cb56-153" aria-hidden="true" tabindex="-1"></a>    dd  <span class="ot">&lt;-</span> <span class="dv">100</span> <span class="sc">*</span> (d[, alt] <span class="sc">-</span> d[, best])</span>
+<span id="cb56-154"><a href="#cb56-154" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (<span class="fu">quantile</span>(dd, <span class="fl">0.025</span>) <span class="sc">&lt;=</span> <span class="dv">0</span>) {</span>
+<span id="cb56-155"><a href="#cb56-155" aria-hidden="true" tabindex="-1"></a>      s4 <span class="ot">&lt;-</span> <span class="fu">paste0</span>(<span class="st">"&lt;b&gt;Cost note:&lt;/b&gt; "</span>, svc_name[alt], <span class="st">" costs roughly $"</span>, <span class="fu">formatC</span>(s<span class="sc">$</span>cost[<span class="dv">1</span>] <span class="sc">-</span> cheaper<span class="sc">$</span>cost[k], <span class="at">format =</span> <span class="st">"d"</span>, <span class="at">big.mark =</span> <span class="st">","</span>),</span>
+<span id="cb56-156"><a href="#cb56-156" aria-hidden="true" tabindex="-1"></a>                   <span class="st">" less per household, and the interval for the difference ("</span>, <span class="fu">sgn</span>(<span class="fu">quantile</span>(dd, <span class="fl">0.025</span>)), <span class="st">" to "</span>,</span>
+<span id="cb56-157"><a href="#cb56-157" aria-hidden="true" tabindex="-1"></a>                   <span class="fu">sgn</span>(<span class="fu">quantile</span>(dd, <span class="fl">0.975</span>)), <span class="st">" percentage points) includes zero, so the data cannot rule out that it works about as well."</span>)</span>
+<span id="cb56-158"><a href="#cb56-158" aria-hidden="true" tabindex="-1"></a>      <span class="cf">break</span></span>
+<span id="cb56-159"><a href="#cb56-159" aria-hidden="true" tabindex="-1"></a>    }</span>
+<span id="cb56-160"><a href="#cb56-160" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb56-161"><a href="#cb56-161" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb56-162"><a href="#cb56-162" aria-hidden="true" tabindex="-1"></a>  elig <span class="ot">&lt;-</span> <span class="cf">if</span> (<span class="fu">isTRUE</span>(i<span class="sc">$</span>eligible))</span>
+<span id="cb56-163"><a href="#cb56-163" aria-hidden="true" tabindex="-1"></a>    <span class="st">"This household is marked &lt;b&gt;Prevention-eligible&lt;/b&gt;, so Prevention is included in the comparison."</span></span>
+<span id="cb56-164"><a href="#cb56-164" aria-hidden="true" tabindex="-1"></a>  <span class="cf">else</span></span>
+<span id="cb56-165"><a href="#cb56-165" aria-hidden="true" tabindex="-1"></a>    <span class="st">"This household is &lt;b&gt;not&lt;/b&gt; Prevention-eligible, so only Emergency Shelter, Transitional Housing and Rapid Re-Housing are compared."</span></span>
+<span id="cb56-166"><a href="#cb56-166" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb56-167"><a href="#cb56-167" aria-hidden="true" tabindex="-1"></a>  key <span class="ot">&lt;-</span> <span class="fu">paste</span>(<span class="fu">as.integer</span>(<span class="fu">isTRUE</span>(i<span class="sc">$</span>eligible)), <span class="fu">as.integer</span>(i<span class="sc">$</span>children <span class="sc">&gt;=</span> <span class="dv">1</span>),</span>
+<span id="cb56-168"><a href="#cb56-168" aria-hidden="true" tabindex="-1"></a>               <span class="fu">as.integer</span>(<span class="fu">max</span>(i<span class="sc">$</span>disabling, i<span class="sc">$</span>phys_disab) <span class="sc">+</span> i<span class="sc">$</span>alcohol <span class="sc">+</span> i<span class="sc">$</span>drug <span class="sc">&gt;=</span> <span class="dv">2</span>))</span>
+<span id="cb56-169"><a href="#cb56-169" aria-hidden="true" tabindex="-1"></a>  g <span class="ot">&lt;-</span> group_cate[[key]]</span>
+<span id="cb56-170"><a href="#cb56-170" aria-hidden="true" tabindex="-1"></a>  s5 <span class="ot">&lt;-</span> <span class="st">""</span></span>
+<span id="cb56-171"><a href="#cb56-171" aria-hidden="true" tabindex="-1"></a>  <span class="cf">if</span> (<span class="sc">!</span><span class="fu">is.null</span>(g)) {</span>
+<span id="cb56-172"><a href="#cb56-172" aria-hidden="true" tabindex="-1"></a>    s5 <span class="ot">&lt;-</span> <span class="fu">paste0</span>(<span class="st">"&lt;b&gt;Households like this:&lt;/b&gt; across the "</span>, <span class="fu">format</span>(<span class="fu">as.integer</span>(group_n[key]), <span class="at">big.mark =</span> <span class="st">","</span>),</span>
+<span id="cb56-173"><a href="#cb56-173" aria-hidden="true" tabindex="-1"></a>                 <span class="st">" households in the data with the same eligibility, family and comorbidity profile, the average "</span>,</span>
+<span id="cb56-174"><a href="#cb56-174" aria-hidden="true" tabindex="-1"></a>                 <span class="st">"Transitional Housing minus Rapid Re-Housing effect is &lt;b&gt;"</span>, <span class="fu">sgn</span>(<span class="fu">mean</span>(g)), <span class="st">" percentage points&lt;/b&gt; (95% interval "</span>,</span>
+<span id="cb56-175"><a href="#cb56-175" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">sgn</span>(<span class="fu">quantile</span>(g, <span class="fl">0.025</span>)), <span class="st">" to "</span>, <span class="fu">sgn</span>(<span class="fu">quantile</span>(g, <span class="fl">0.975</span>)), <span class="st">"). Negative values favor Transitional Housing."</span>)</span>
+<span id="cb56-176"><a href="#cb56-176" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb56-177"><a href="#cb56-177" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb56-178"><a href="#cb56-178" aria-hidden="true" tabindex="-1"></a>  <span class="fu">HTML</span>(<span class="fu">paste0</span>(</span>
+<span id="cb56-179"><a href="#cb56-179" aria-hidden="true" tabindex="-1"></a>    <span class="st">"&lt;div style='border-left:6px solid "</span>, badge_col, <span class="st">"; padding:10px 16px; background:#F8FAFC; border-radius:6px;'&gt;"</span>,</span>
+<span id="cb56-180"><a href="#cb56-180" aria-hidden="true" tabindex="-1"></a>    <span class="st">"&lt;div style='font-size:22px; font-weight:700;'&gt;"</span>, headline, <span class="st">"&lt;/div&gt;"</span>,</span>
+<span id="cb56-181"><a href="#cb56-181" aria-hidden="true" tabindex="-1"></a>    <span class="st">"&lt;div style='margin-top:4px;'&gt;&lt;span style='background:"</span>, badge_col,</span>
+<span id="cb56-182"><a href="#cb56-182" aria-hidden="true" tabindex="-1"></a>    <span class="st">"; color:white; padding:2px 8px; border-radius:10px; font-size:12px;'&gt;"</span>, <span class="fu">toupper</span>(strength), <span class="st">" SIGNAL&lt;/span&gt;&lt;/div&gt;"</span>,</span>
+<span id="cb56-183"><a href="#cb56-183" aria-hidden="true" tabindex="-1"></a>    <span class="st">"&lt;p style='margin-top:10px;'&gt;"</span>, s1, <span class="st">"&lt;/p&gt;&lt;p&gt;"</span>, s2, <span class="st">"&lt;/p&gt;&lt;p&gt;"</span>, s3, <span class="st">"&lt;/p&gt;"</span>,</span>
+<span id="cb56-184"><a href="#cb56-184" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (<span class="fu">nzchar</span>(s4)) <span class="fu">paste0</span>(<span class="st">"&lt;p&gt;"</span>, s4, <span class="st">"&lt;/p&gt;"</span>) <span class="cf">else</span> <span class="st">""</span>,</span>
+<span id="cb56-185"><a href="#cb56-185" aria-hidden="true" tabindex="-1"></a>    <span class="st">"&lt;p style='color:#475569;'&gt;"</span>, elig, <span class="st">"&lt;/p&gt;"</span>,</span>
+<span id="cb56-186"><a href="#cb56-186" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (<span class="fu">nzchar</span>(s5)) <span class="fu">paste0</span>(<span class="st">"&lt;p style='color:#475569;'&gt;"</span>, s5, <span class="st">"&lt;/p&gt;"</span>) <span class="cf">else</span> <span class="st">""</span>,</span>
+<span id="cb56-187"><a href="#cb56-187" aria-hidden="true" tabindex="-1"></a>    <span class="st">"&lt;/div&gt;"</span>))</span>
+<span id="cb56-188"><a href="#cb56-188" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb56-189"><a href="#cb56-189" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-190"><a href="#cb56-190" aria-hidden="true" tabindex="-1"></a><span class="do">## ------------------------------------------------------------</span></span>
+<span id="cb56-191"><a href="#cb56-191" aria-hidden="true" tabindex="-1"></a><span class="do">## 4. Plots (functions, so they can be tested outside the app)</span></span>
+<span id="cb56-192"><a href="#cb56-192" aria-hidden="true" tabindex="-1"></a><span class="do">## ------------------------------------------------------------</span></span>
+<span id="cb56-193"><a href="#cb56-193" aria-hidden="true" tabindex="-1"></a>theme_app <span class="ot">&lt;-</span> <span class="fu">theme_minimal</span>(<span class="at">base_size =</span> <span class="dv">14</span>) <span class="sc">+</span></span>
+<span id="cb56-194"><a href="#cb56-194" aria-hidden="true" tabindex="-1"></a>  <span class="fu">theme</span>(<span class="at">legend.position =</span> <span class="st">"bottom"</span>, <span class="at">panel.grid.minor =</span> <span class="fu">element_blank</span>())</span>
+<span id="cb56-195"><a href="#cb56-195" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-196"><a href="#cb56-196" aria-hidden="true" tabindex="-1"></a>plot_density <span class="ot">&lt;-</span> <span class="cf">function</span>(d, s) {</span>
+<span id="cb56-197"><a href="#cb56-197" aria-hidden="true" tabindex="-1"></a>  long <span class="ot">&lt;-</span> <span class="fu">as_tibble</span>(d) <span class="sc">%&gt;%</span></span>
+<span id="cb56-198"><a href="#cb56-198" aria-hidden="true" tabindex="-1"></a>    <span class="fu">pivot_longer</span>(<span class="fu">everything</span>(), <span class="at">names_to =</span> <span class="st">"service"</span>, <span class="at">values_to =</span> <span class="st">"p"</span>) <span class="sc">%&gt;%</span></span>
+<span id="cb56-199"><a href="#cb56-199" aria-hidden="true" tabindex="-1"></a>    <span class="fu">mutate</span>(<span class="at">service =</span> <span class="fu">factor</span>(service, <span class="at">levels =</span> svc))</span>
+<span id="cb56-200"><a href="#cb56-200" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(long, <span class="fu">aes</span>(p, <span class="at">fill =</span> service, <span class="at">color =</span> service)) <span class="sc">+</span></span>
+<span id="cb56-201"><a href="#cb56-201" aria-hidden="true" tabindex="-1"></a>    <span class="fu">geom_density</span>(<span class="at">alpha =</span> <span class="fl">0.45</span>, <span class="at">linewidth =</span> <span class="fl">0.6</span>) <span class="sc">+</span></span>
+<span id="cb56-202"><a href="#cb56-202" aria-hidden="true" tabindex="-1"></a>    <span class="fu">geom_vline</span>(<span class="at">data =</span> s, <span class="fu">aes</span>(<span class="at">xintercept =</span> mean, <span class="at">color =</span> <span class="fu">factor</span>(service, <span class="at">levels =</span> svc)),</span>
+<span id="cb56-203"><a href="#cb56-203" aria-hidden="true" tabindex="-1"></a>               <span class="at">linetype =</span> <span class="dv">2</span>, <span class="at">show.legend =</span> <span class="cn">FALSE</span>) <span class="sc">+</span></span>
+<span id="cb56-204"><a href="#cb56-204" aria-hidden="true" tabindex="-1"></a>    <span class="fu">scale_fill_manual</span>(<span class="at">values =</span> svc_col, <span class="at">labels =</span> svc_name, <span class="at">name =</span> <span class="cn">NULL</span>, <span class="at">drop =</span> <span class="cn">TRUE</span>) <span class="sc">+</span></span>
+<span id="cb56-205"><a href="#cb56-205" aria-hidden="true" tabindex="-1"></a>    <span class="fu">scale_color_manual</span>(<span class="at">values =</span> svc_col, <span class="at">labels =</span> svc_name, <span class="at">name =</span> <span class="cn">NULL</span>, <span class="at">drop =</span> <span class="cn">TRUE</span>) <span class="sc">+</span></span>
+<span id="cb56-206"><a href="#cb56-206" aria-hidden="true" tabindex="-1"></a>    <span class="fu">scale_x_continuous</span>(<span class="at">labels =</span> scales<span class="sc">::</span>percent) <span class="sc">+</span></span>
+<span id="cb56-207"><a href="#cb56-207" aria-hidden="true" tabindex="-1"></a>    <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Predicted chance of returning to services within 2 years"</span>, <span class="at">y =</span> <span class="cn">NULL</span>,</span>
+<span id="cb56-208"><a href="#cb56-208" aria-hidden="true" tabindex="-1"></a>         <span class="at">title =</span> <span class="st">"What the model expects for this household under each service"</span>,</span>
+<span id="cb56-209"><a href="#cb56-209" aria-hidden="true" tabindex="-1"></a>         <span class="at">subtitle =</span> <span class="st">"Each curve is 1,000 posterior draws; dashed line = posterior mean; wider = less certain"</span>) <span class="sc">+</span></span>
+<span id="cb56-210"><a href="#cb56-210" aria-hidden="true" tabindex="-1"></a>    theme_app <span class="sc">+</span> <span class="fu">theme</span>(<span class="at">axis.text.y =</span> <span class="fu">element_blank</span>())</span>
+<span id="cb56-211"><a href="#cb56-211" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb56-212"><a href="#cb56-212" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-213"><a href="#cb56-213" aria-hidden="true" tabindex="-1"></a>plot_best <span class="ot">&lt;-</span> <span class="cf">function</span>(s) {</span>
+<span id="cb56-214"><a href="#cb56-214" aria-hidden="true" tabindex="-1"></a>  s <span class="sc">%&gt;%</span> <span class="fu">mutate</span>(<span class="at">service =</span> <span class="fu">factor</span>(service, <span class="at">levels =</span> <span class="fu">rev</span>(svc))) <span class="sc">%&gt;%</span></span>
+<span id="cb56-215"><a href="#cb56-215" aria-hidden="true" tabindex="-1"></a>    <span class="fu">ggplot</span>(<span class="fu">aes</span>(p_best, service, <span class="at">fill =</span> service)) <span class="sc">+</span></span>
+<span id="cb56-216"><a href="#cb56-216" aria-hidden="true" tabindex="-1"></a>    <span class="fu">geom_col</span>(<span class="at">show.legend =</span> <span class="cn">FALSE</span>) <span class="sc">+</span></span>
+<span id="cb56-217"><a href="#cb56-217" aria-hidden="true" tabindex="-1"></a>    <span class="fu">geom_text</span>(<span class="fu">aes</span>(<span class="at">label =</span> <span class="fu">pct</span>(p_best)), <span class="at">hjust =</span> <span class="sc">-</span><span class="fl">0.15</span>, <span class="at">size =</span> <span class="dv">5</span>) <span class="sc">+</span></span>
+<span id="cb56-218"><a href="#cb56-218" aria-hidden="true" tabindex="-1"></a>    <span class="fu">scale_fill_manual</span>(<span class="at">values =</span> svc_col) <span class="sc">+</span></span>
+<span id="cb56-219"><a href="#cb56-219" aria-hidden="true" tabindex="-1"></a>    <span class="fu">scale_y_discrete</span>(<span class="at">labels =</span> svc_name) <span class="sc">+</span></span>
+<span id="cb56-220"><a href="#cb56-220" aria-hidden="true" tabindex="-1"></a>    <span class="fu">scale_x_continuous</span>(<span class="at">labels =</span> scales<span class="sc">::</span>percent, <span class="at">limits =</span> <span class="fu">c</span>(<span class="dv">0</span>, <span class="fl">1.08</span>)) <span class="sc">+</span></span>
+<span id="cb56-221"><a href="#cb56-221" aria-hidden="true" tabindex="-1"></a>    <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Share of posterior draws in which this service has the LOWEST reentry"</span>, <span class="at">y =</span> <span class="cn">NULL</span>,</span>
+<span id="cb56-222"><a href="#cb56-222" aria-hidden="true" tabindex="-1"></a>         <span class="at">title =</span> <span class="st">"How often is each service the best choice?"</span>) <span class="sc">+</span></span>
+<span id="cb56-223"><a href="#cb56-223" aria-hidden="true" tabindex="-1"></a>    theme_app</span>
+<span id="cb56-224"><a href="#cb56-224" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb56-225"><a href="#cb56-225" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-226"><a href="#cb56-226" aria-hidden="true" tabindex="-1"></a>plot_diff <span class="ot">&lt;-</span> <span class="cf">function</span>(d, s) {</span>
+<span id="cb56-227"><a href="#cb56-227" aria-hidden="true" tabindex="-1"></a>  best <span class="ot">&lt;-</span> s<span class="sc">$</span>service[<span class="dv">1</span>]; second <span class="ot">&lt;-</span> s<span class="sc">$</span>service[<span class="dv">2</span>]</span>
+<span id="cb56-228"><a href="#cb56-228" aria-hidden="true" tabindex="-1"></a>  diff <span class="ot">&lt;-</span> <span class="dv">100</span> <span class="sc">*</span> (d[, second] <span class="sc">-</span> d[, best])</span>
+<span id="cb56-229"><a href="#cb56-229" aria-hidden="true" tabindex="-1"></a>  <span class="fu">ggplot</span>(<span class="fu">tibble</span>(<span class="at">diff =</span> diff), <span class="fu">aes</span>(diff)) <span class="sc">+</span></span>
+<span id="cb56-230"><a href="#cb56-230" aria-hidden="true" tabindex="-1"></a>    <span class="fu">geom_density</span>(<span class="at">fill =</span> svc_col[best], <span class="at">alpha =</span> <span class="fl">0.55</span>) <span class="sc">+</span></span>
+<span id="cb56-231"><a href="#cb56-231" aria-hidden="true" tabindex="-1"></a>    <span class="fu">geom_vline</span>(<span class="at">xintercept =</span> <span class="dv">0</span>, <span class="at">linetype =</span> <span class="dv">2</span>) <span class="sc">+</span></span>
+<span id="cb56-232"><a href="#cb56-232" aria-hidden="true" tabindex="-1"></a>    <span class="fu">geom_vline</span>(<span class="at">xintercept =</span> <span class="fu">quantile</span>(diff, <span class="fu">c</span>(<span class="fl">0.025</span>, <span class="fl">0.975</span>)), <span class="at">color =</span> <span class="st">"grey40"</span>) <span class="sc">+</span></span>
+<span id="cb56-233"><a href="#cb56-233" aria-hidden="true" tabindex="-1"></a>    <span class="fu">labs</span>(<span class="at">x =</span> <span class="fu">paste0</span>(<span class="st">"Reentry under "</span>, svc_name[second], <span class="st">" minus reentry under "</span>, svc_name[best],</span>
+<span id="cb56-234"><a href="#cb56-234" aria-hidden="true" tabindex="-1"></a>                    <span class="st">" (percentage points)"</span>), <span class="at">y =</span> <span class="cn">NULL</span>,</span>
+<span id="cb56-235"><a href="#cb56-235" aria-hidden="true" tabindex="-1"></a>         <span class="at">title =</span> <span class="fu">paste0</span>(<span class="st">"Advantage of "</span>, svc_name[best], <span class="st">" over the runner-up"</span>),</span>
+<span id="cb56-236"><a href="#cb56-236" aria-hidden="true" tabindex="-1"></a>         <span class="at">subtitle =</span> <span class="st">"Right of the dashed line = recommended service is better. Grey lines = 95% interval."</span>) <span class="sc">+</span></span>
+<span id="cb56-237"><a href="#cb56-237" aria-hidden="true" tabindex="-1"></a>    theme_app <span class="sc">+</span> <span class="fu">theme</span>(<span class="at">axis.text.y =</span> <span class="fu">element_blank</span>())</span>
+<span id="cb56-238"><a href="#cb56-238" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb56-239"><a href="#cb56-239" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-240"><a href="#cb56-240" aria-hidden="true" tabindex="-1"></a>plot_group <span class="ot">&lt;-</span> <span class="cf">function</span>(d, i) {</span>
+<span id="cb56-241"><a href="#cb56-241" aria-hidden="true" tabindex="-1"></a>  key <span class="ot">&lt;-</span> <span class="fu">paste</span>(<span class="fu">as.integer</span>(<span class="fu">isTRUE</span>(i<span class="sc">$</span>eligible)), <span class="fu">as.integer</span>(i<span class="sc">$</span>children <span class="sc">&gt;=</span> <span class="dv">1</span>),</span>
+<span id="cb56-242"><a href="#cb56-242" aria-hidden="true" tabindex="-1"></a>               <span class="fu">as.integer</span>(<span class="fu">max</span>(i<span class="sc">$</span>disabling, i<span class="sc">$</span>phys_disab) <span class="sc">+</span> i<span class="sc">$</span>alcohol <span class="sc">+</span> i<span class="sc">$</span>drug <span class="sc">&gt;=</span> <span class="dv">2</span>))</span>
+<span id="cb56-243"><a href="#cb56-243" aria-hidden="true" tabindex="-1"></a>  g <span class="ot">&lt;-</span> group_cate[[key]]</span>
+<span id="cb56-244"><a href="#cb56-244" aria-hidden="true" tabindex="-1"></a>  hh_eff <span class="ot">&lt;-</span> <span class="dv">100</span> <span class="sc">*</span> (d[, <span class="st">"TH"</span>] <span class="sc">-</span> d[, <span class="st">"RRH"</span>])</span>
+<span id="cb56-245"><a href="#cb56-245" aria-hidden="true" tabindex="-1"></a>  <span class="fu">bind_rows</span>(<span class="fu">tibble</span>(<span class="at">who =</span> <span class="st">"This household"</span>, <span class="at">x =</span> hh_eff),</span>
+<span id="cb56-246"><a href="#cb56-246" aria-hidden="true" tabindex="-1"></a>            <span class="fu">tibble</span>(<span class="at">who =</span> <span class="st">"Average of similar households in the data"</span>, <span class="at">x =</span> g)) <span class="sc">%&gt;%</span></span>
+<span id="cb56-247"><a href="#cb56-247" aria-hidden="true" tabindex="-1"></a>    <span class="fu">ggplot</span>(<span class="fu">aes</span>(x, <span class="at">fill =</span> who)) <span class="sc">+</span></span>
+<span id="cb56-248"><a href="#cb56-248" aria-hidden="true" tabindex="-1"></a>    <span class="fu">geom_density</span>(<span class="at">alpha =</span> <span class="fl">0.5</span>) <span class="sc">+</span></span>
+<span id="cb56-249"><a href="#cb56-249" aria-hidden="true" tabindex="-1"></a>    <span class="fu">geom_vline</span>(<span class="at">xintercept =</span> <span class="dv">0</span>, <span class="at">linetype =</span> <span class="dv">2</span>) <span class="sc">+</span></span>
+<span id="cb56-250"><a href="#cb56-250" aria-hidden="true" tabindex="-1"></a>    <span class="fu">scale_fill_manual</span>(<span class="at">values =</span> <span class="fu">c</span>(<span class="st">"This household"</span> <span class="ot">=</span> <span class="st">"#2A6F97"</span>,</span>
+<span id="cb56-251"><a href="#cb56-251" aria-hidden="true" tabindex="-1"></a>                                 <span class="st">"Average of similar households in the data"</span> <span class="ot">=</span> <span class="st">"#8E3B8E"</span>), <span class="at">name =</span> <span class="cn">NULL</span>) <span class="sc">+</span></span>
+<span id="cb56-252"><a href="#cb56-252" aria-hidden="true" tabindex="-1"></a>    <span class="fu">labs</span>(<span class="at">x =</span> <span class="st">"Transitional Housing minus Rapid Re-Housing (percentage points; below 0 favors TH)"</span>, <span class="at">y =</span> <span class="cn">NULL</span>,</span>
+<span id="cb56-253"><a href="#cb56-253" aria-hidden="true" tabindex="-1"></a>         <span class="at">title =</span> <span class="st">"Individual prediction vs the group average"</span>,</span>
+<span id="cb56-254"><a href="#cb56-254" aria-hidden="true" tabindex="-1"></a>         <span class="at">subtitle =</span> <span class="st">"Averaging over many similar households narrows the curve; one household stays uncertain"</span>) <span class="sc">+</span></span>
+<span id="cb56-255"><a href="#cb56-255" aria-hidden="true" tabindex="-1"></a>    theme_app <span class="sc">+</span> <span class="fu">theme</span>(<span class="at">axis.text.y =</span> <span class="fu">element_blank</span>())</span>
+<span id="cb56-256"><a href="#cb56-256" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb56-257"><a href="#cb56-257" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-258"><a href="#cb56-258" aria-hidden="true" tabindex="-1"></a><span class="do">## ------------------------------------------------------------</span></span>
+<span id="cb56-259"><a href="#cb56-259" aria-hidden="true" tabindex="-1"></a><span class="do">## 5. UI</span></span>
+<span id="cb56-260"><a href="#cb56-260" aria-hidden="true" tabindex="-1"></a><span class="do">## ------------------------------------------------------------</span></span>
+<span id="cb56-261"><a href="#cb56-261" aria-hidden="true" tabindex="-1"></a>presets <span class="ot">&lt;-</span> <span class="fu">list</span>(</span>
+<span id="cb56-262"><a href="#cb56-262" aria-hidden="true" tabindex="-1"></a>  <span class="at">single_sub =</span> <span class="fu">list</span>(<span class="at">eligible =</span> <span class="cn">FALSE</span>, <span class="at">housing_status =</span> <span class="st">"homeless"</span>, <span class="at">prior_residence =</span> <span class="st">"not_habitation"</span>,</span>
+<span id="cb56-263"><a href="#cb56-263" aria-hidden="true" tabindex="-1"></a>                    <span class="at">age =</span> <span class="dv">45</span>, <span class="at">income =</span> <span class="dv">300</span>, <span class="at">calls =</span> <span class="dv">6</span>, <span class="at">wait_days =</span> <span class="dv">300</span>, <span class="at">children =</span> <span class="dv">0</span>, <span class="at">spouse =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb56-264"><a href="#cb56-264" aria-hidden="true" tabindex="-1"></a>                    <span class="at">female =</span> <span class="cn">FALSE</span>, <span class="at">race =</span> <span class="st">"black"</span>, <span class="at">veteran =</span> <span class="cn">FALSE</span>, <span class="at">disabling =</span> <span class="cn">TRUE</span>, <span class="at">phys_disab =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb56-265"><a href="#cb56-265" aria-hidden="true" tabindex="-1"></a>                    <span class="at">chronic_health =</span> <span class="cn">FALSE</span>, <span class="at">mental_health =</span> <span class="cn">TRUE</span>, <span class="at">alcohol =</span> <span class="cn">FALSE</span>, <span class="at">drug =</span> <span class="cn">TRUE</span>,</span>
+<span id="cb56-266"><a href="#cb56-266" aria-hidden="true" tabindex="-1"></a>                    <span class="at">chronic_homeless =</span> <span class="cn">TRUE</span>),</span>
+<span id="cb56-267"><a href="#cb56-267" aria-hidden="true" tabindex="-1"></a>  <span class="at">family_ineligible =</span> <span class="fu">list</span>(<span class="at">eligible =</span> <span class="cn">FALSE</span>, <span class="at">housing_status =</span> <span class="st">"homeless"</span>, <span class="at">prior_residence =</span> <span class="st">"friend_home"</span>,</span>
+<span id="cb56-268"><a href="#cb56-268" aria-hidden="true" tabindex="-1"></a>                           <span class="at">age =</span> <span class="dv">32</span>, <span class="at">income =</span> <span class="dv">1200</span>, <span class="at">calls =</span> <span class="dv">3</span>, <span class="at">wait_days =</span> <span class="dv">200</span>, <span class="at">children =</span> <span class="dv">2</span>, <span class="at">spouse =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb56-269"><a href="#cb56-269" aria-hidden="true" tabindex="-1"></a>                           <span class="at">female =</span> <span class="cn">TRUE</span>, <span class="at">race =</span> <span class="st">"black"</span>, <span class="at">veteran =</span> <span class="cn">FALSE</span>, <span class="at">disabling =</span> <span class="cn">FALSE</span>, <span class="at">phys_disab =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb56-270"><a href="#cb56-270" aria-hidden="true" tabindex="-1"></a>                           <span class="at">chronic_health =</span> <span class="cn">FALSE</span>, <span class="at">mental_health =</span> <span class="cn">FALSE</span>, <span class="at">alcohol =</span> <span class="cn">FALSE</span>, <span class="at">drug =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb56-271"><a href="#cb56-271" aria-hidden="true" tabindex="-1"></a>                           <span class="at">chronic_homeless =</span> <span class="cn">FALSE</span>),</span>
+<span id="cb56-272"><a href="#cb56-272" aria-hidden="true" tabindex="-1"></a>  <span class="at">family_prevention =</span> <span class="fu">list</span>(<span class="at">eligible =</span> <span class="cn">TRUE</span>, <span class="at">housing_status =</span> <span class="st">"imminent_risk"</span>, <span class="at">prior_residence =</span> <span class="st">"rental_nosubsidy"</span>,</span>
+<span id="cb56-273"><a href="#cb56-273" aria-hidden="true" tabindex="-1"></a>                           <span class="at">age =</span> <span class="dv">34</span>, <span class="at">income =</span> <span class="dv">2000</span>, <span class="at">calls =</span> <span class="dv">1</span>, <span class="at">wait_days =</span> <span class="dv">100</span>, <span class="at">children =</span> <span class="dv">2</span>, <span class="at">spouse =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb56-274"><a href="#cb56-274" aria-hidden="true" tabindex="-1"></a>                           <span class="at">female =</span> <span class="cn">TRUE</span>, <span class="at">race =</span> <span class="st">"black"</span>, <span class="at">veteran =</span> <span class="cn">FALSE</span>, <span class="at">disabling =</span> <span class="cn">FALSE</span>, <span class="at">phys_disab =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb56-275"><a href="#cb56-275" aria-hidden="true" tabindex="-1"></a>                           <span class="at">chronic_health =</span> <span class="cn">FALSE</span>, <span class="at">mental_health =</span> <span class="cn">FALSE</span>, <span class="at">alcohol =</span> <span class="cn">FALSE</span>, <span class="at">drug =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb56-276"><a href="#cb56-276" aria-hidden="true" tabindex="-1"></a>                           <span class="at">chronic_homeless =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb56-277"><a href="#cb56-277" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb56-278"><a href="#cb56-278" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-279"><a href="#cb56-279" aria-hidden="true" tabindex="-1"></a><span class="co"># the values every input starts with; the Reset button restores these</span></span>
+<span id="cb56-280"><a href="#cb56-280" aria-hidden="true" tabindex="-1"></a>defaults <span class="ot">&lt;-</span> <span class="fu">list</span>(<span class="at">eligible =</span> <span class="cn">FALSE</span>, <span class="at">housing_status =</span> <span class="st">"homeless"</span>, <span class="at">prior_residence =</span> <span class="st">"friend_home"</span>,</span>
+<span id="cb56-281"><a href="#cb56-281" aria-hidden="true" tabindex="-1"></a>                 <span class="at">age =</span> <span class="dv">35</span>, <span class="at">income =</span> <span class="dv">800</span>, <span class="at">calls =</span> <span class="dv">3</span>, <span class="at">wait_days =</span> <span class="dv">250</span>, <span class="at">children =</span> <span class="dv">0</span>, <span class="at">spouse =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb56-282"><a href="#cb56-282" aria-hidden="true" tabindex="-1"></a>                 <span class="at">female =</span> <span class="cn">FALSE</span>, <span class="at">race =</span> <span class="st">"black"</span>, <span class="at">veteran =</span> <span class="cn">FALSE</span>, <span class="at">disabling =</span> <span class="cn">FALSE</span>, <span class="at">phys_disab =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb56-283"><a href="#cb56-283" aria-hidden="true" tabindex="-1"></a>                 <span class="at">chronic_health =</span> <span class="cn">FALSE</span>, <span class="at">mental_health =</span> <span class="cn">FALSE</span>, <span class="at">alcohol =</span> <span class="cn">FALSE</span>, <span class="at">drug =</span> <span class="cn">FALSE</span>,</span>
+<span id="cb56-284"><a href="#cb56-284" aria-hidden="true" tabindex="-1"></a>                 <span class="at">chronic_homeless =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb56-285"><a href="#cb56-285" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-286"><a href="#cb56-286" aria-hidden="true" tabindex="-1"></a>ui <span class="ot">&lt;-</span> <span class="fu">fluidPage</span>(</span>
+<span id="cb56-287"><a href="#cb56-287" aria-hidden="true" tabindex="-1"></a>  tags<span class="sc">$</span><span class="fu">head</span>(tags<span class="sc">$</span><span class="fu">style</span>(<span class="fu">HTML</span>(<span class="st">"</span></span>
+<span id="cb56-288"><a href="#cb56-288" aria-hidden="true" tabindex="-1"></a><span class="st">    body { font-family: -apple-system, 'Segoe UI', Roboto, sans-serif; }</span></span>
+<span id="cb56-289"><a href="#cb56-289" aria-hidden="true" tabindex="-1"></a><span class="st">    .well { background: #F8FAFC; }</span></span>
+<span id="cb56-290"><a href="#cb56-290" aria-hidden="true" tabindex="-1"></a><span class="st">    h4 { margin-top: 14px; font-size: 15px; font-weight: 700; color: #334155; }</span></span>
+<span id="cb56-291"><a href="#cb56-291" aria-hidden="true" tabindex="-1"></a><span class="st">    .disclaimer { background:#FFF7ED; border:1px solid #FDBA74; padding:8px 12px; border-radius:6px; font-size:13px; }</span></span>
+<span id="cb56-292"><a href="#cb56-292" aria-hidden="true" tabindex="-1"></a><span class="st">  "</span>))),</span>
+<span id="cb56-293"><a href="#cb56-293" aria-hidden="true" tabindex="-1"></a>  <span class="fu">titlePanel</span>(<span class="st">"Which homeless service fits this household?"</span>),</span>
+<span id="cb56-294"><a href="#cb56-294" aria-hidden="true" tabindex="-1"></a>  <span class="fu">div</span>(<span class="at">class =</span> <span class="st">"disclaimer"</span>,</span>
+<span id="cb56-295"><a href="#cb56-295" aria-hidden="true" tabindex="-1"></a>      <span class="st">"Teaching demo built on synthetic data"</span>),</span>
+<span id="cb56-296"><a href="#cb56-296" aria-hidden="true" tabindex="-1"></a>  <span class="fu">br</span>(),</span>
+<span id="cb56-297"><a href="#cb56-297" aria-hidden="true" tabindex="-1"></a>  <span class="fu">sidebarLayout</span>(</span>
+<span id="cb56-298"><a href="#cb56-298" aria-hidden="true" tabindex="-1"></a>    <span class="fu">sidebarPanel</span>(<span class="at">width =</span> <span class="dv">4</span>,</span>
+<span id="cb56-299"><a href="#cb56-299" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">strong</span>(<span class="st">"Quick examples"</span>),</span>
+<span id="cb56-300"><a href="#cb56-300" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">div</span>(<span class="at">style =</span> <span class="st">"margin: 6px 0 10px 0;"</span>,</span>
+<span id="cb56-301"><a href="#cb56-301" aria-hidden="true" tabindex="-1"></a>                     <span class="fu">actionButton</span>(<span class="st">"p1"</span>, <span class="st">"Single adult, health + substance"</span>, <span class="at">class =</span> <span class="st">"btn-sm"</span>),</span>
+<span id="cb56-302"><a href="#cb56-302" aria-hidden="true" tabindex="-1"></a>                     <span class="fu">actionButton</span>(<span class="st">"p2"</span>, <span class="st">"Family, not eligible"</span>, <span class="at">class =</span> <span class="st">"btn-sm"</span>),</span>
+<span id="cb56-303"><a href="#cb56-303" aria-hidden="true" tabindex="-1"></a>                     <span class="fu">actionButton</span>(<span class="st">"p3"</span>, <span class="st">"Family at risk (eligible)"</span>, <span class="at">class =</span> <span class="st">"btn-sm"</span>)),</span>
+<span id="cb56-304"><a href="#cb56-304" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">actionButton</span>(<span class="st">"reset"</span>, <span class="st">"Reset to defaults"</span>, <span class="at">icon =</span> <span class="fu">icon</span>(<span class="st">"rotate-left"</span>),</span>
+<span id="cb56-305"><a href="#cb56-305" aria-hidden="true" tabindex="-1"></a>                              <span class="at">class =</span> <span class="st">"btn-sm btn-outline-secondary"</span>,</span>
+<span id="cb56-306"><a href="#cb56-306" aria-hidden="true" tabindex="-1"></a>                              <span class="at">style =</span> <span class="st">"margin-bottom: 8px;"</span>),</span>
+<span id="cb56-307"><a href="#cb56-307" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">h4</span>(<span class="st">"Eligibility and housing"</span>),</span>
+<span id="cb56-308"><a href="#cb56-308" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">checkboxInput</span>(<span class="st">"eligible"</span>, <span class="st">"Eligible for Homelessness Prevention"</span>, <span class="cn">FALSE</span>),</span>
+<span id="cb56-309"><a href="#cb56-309" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">selectInput</span>(<span class="st">"housing_status"</span>, <span class="st">"Housing status at entry"</span>,</span>
+<span id="cb56-310"><a href="#cb56-310" aria-hidden="true" tabindex="-1"></a>                             <span class="fu">levels</span>(X<span class="sc">$</span>housing_status), <span class="at">selected =</span> <span class="st">"homeless"</span>),</span>
+<span id="cb56-311"><a href="#cb56-311" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">selectInput</span>(<span class="st">"prior_residence"</span>, <span class="st">"Where the household came from"</span>,</span>
+<span id="cb56-312"><a href="#cb56-312" aria-hidden="true" tabindex="-1"></a>                             <span class="fu">levels</span>(X<span class="sc">$</span>prior_residence), <span class="at">selected =</span> <span class="st">"friend_home"</span>),</span>
+<span id="cb56-313"><a href="#cb56-313" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">h4</span>(<span class="st">"Household"</span>),</span>
+<span id="cb56-314"><a href="#cb56-314" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">sliderInput</span>(<span class="st">"children"</span>, <span class="st">"Number of children"</span>, <span class="dv">0</span>, <span class="dv">6</span>, <span class="dv">0</span>, <span class="at">step =</span> <span class="dv">1</span>),</span>
+<span id="cb56-315"><a href="#cb56-315" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">checkboxInput</span>(<span class="st">"spouse"</span>, <span class="st">"Spouse or partner present"</span>, <span class="cn">FALSE</span>),</span>
+<span id="cb56-316"><a href="#cb56-316" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">sliderInput</span>(<span class="st">"age"</span>, <span class="st">"Age of head of household"</span>, <span class="dv">18</span>, <span class="dv">85</span>, <span class="dv">35</span>),</span>
+<span id="cb56-317"><a href="#cb56-317" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">checkboxInput</span>(<span class="st">"female"</span>, <span class="st">"Head of household is female"</span>, <span class="cn">FALSE</span>),</span>
+<span id="cb56-318"><a href="#cb56-318" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">selectInput</span>(<span class="st">"race"</span>, <span class="st">"Race"</span>, <span class="fu">levels</span>(X<span class="sc">$</span>race), <span class="at">selected =</span> <span class="st">"black"</span>),</span>
+<span id="cb56-319"><a href="#cb56-319" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">checkboxInput</span>(<span class="st">"veteran"</span>, <span class="st">"Veteran"</span>, <span class="cn">FALSE</span>),</span>
+<span id="cb56-320"><a href="#cb56-320" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">h4</span>(<span class="st">"Money and system contact"</span>),</span>
+<span id="cb56-321"><a href="#cb56-321" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">sliderInput</span>(<span class="st">"income"</span>, <span class="st">"Monthly income ($)"</span>, <span class="dv">0</span>, <span class="dv">6000</span>, <span class="dv">800</span>, <span class="at">step =</span> <span class="dv">50</span>),</span>
+<span id="cb56-322"><a href="#cb56-322" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">sliderInput</span>(<span class="st">"calls"</span>, <span class="st">"Calls to the hotline before entry"</span>, <span class="dv">0</span>, <span class="dv">20</span>, <span class="dv">3</span>),</span>
+<span id="cb56-323"><a href="#cb56-323" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">sliderInput</span>(<span class="st">"wait_days"</span>, <span class="st">"Days waited before entry"</span>, <span class="dv">0</span>, <span class="dv">1500</span>, <span class="dv">250</span>, <span class="at">step =</span> <span class="dv">10</span>),</span>
+<span id="cb56-324"><a href="#cb56-324" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">h4</span>(<span class="st">"Health and risk"</span>),</span>
+<span id="cb56-325"><a href="#cb56-325" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">checkboxInput</span>(<span class="st">"disabling"</span>, <span class="st">"Disabling condition"</span>, <span class="cn">FALSE</span>),</span>
+<span id="cb56-326"><a href="#cb56-326" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">checkboxInput</span>(<span class="st">"phys_disab"</span>, <span class="st">"Physical disability"</span>, <span class="cn">FALSE</span>),</span>
+<span id="cb56-327"><a href="#cb56-327" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">checkboxInput</span>(<span class="st">"chronic_health"</span>, <span class="st">"Chronic health condition"</span>, <span class="cn">FALSE</span>),</span>
+<span id="cb56-328"><a href="#cb56-328" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">checkboxInput</span>(<span class="st">"mental_health"</span>, <span class="st">"Mental health problem"</span>, <span class="cn">FALSE</span>),</span>
+<span id="cb56-329"><a href="#cb56-329" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">checkboxInput</span>(<span class="st">"alcohol"</span>, <span class="st">"Alcohol abuse problem"</span>, <span class="cn">FALSE</span>),</span>
+<span id="cb56-330"><a href="#cb56-330" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">checkboxInput</span>(<span class="st">"drug"</span>, <span class="st">"Drug abuse problem"</span>, <span class="cn">FALSE</span>),</span>
+<span id="cb56-331"><a href="#cb56-331" aria-hidden="true" tabindex="-1"></a>                 <span class="fu">checkboxInput</span>(<span class="st">"chronic_homeless"</span>, <span class="st">"Chronically homeless"</span>, <span class="cn">FALSE</span>)</span>
+<span id="cb56-332"><a href="#cb56-332" aria-hidden="true" tabindex="-1"></a>    ),</span>
+<span id="cb56-333"><a href="#cb56-333" aria-hidden="true" tabindex="-1"></a>    <span class="fu">mainPanel</span>(<span class="at">width =</span> <span class="dv">8</span>,</span>
+<span id="cb56-334"><a href="#cb56-334" aria-hidden="true" tabindex="-1"></a>              <span class="fu">uiOutput</span>(<span class="st">"recommendation"</span>),</span>
+<span id="cb56-335"><a href="#cb56-335" aria-hidden="true" tabindex="-1"></a>              <span class="fu">br</span>(),</span>
+<span id="cb56-336"><a href="#cb56-336" aria-hidden="true" tabindex="-1"></a>              <span class="fu">tabsetPanel</span>(</span>
+<span id="cb56-337"><a href="#cb56-337" aria-hidden="true" tabindex="-1"></a>                <span class="fu">tabPanel</span>(<span class="st">"Predicted reentry"</span>, <span class="fu">br</span>(), <span class="fu">plotOutput</span>(<span class="st">"p_density"</span>, <span class="at">height =</span> <span class="dv">380</span>),</span>
+<span id="cb56-338"><a href="#cb56-338" aria-hidden="true" tabindex="-1"></a>                         <span class="fu">br</span>(), <span class="fu">tableOutput</span>(<span class="st">"summary_table"</span>)),</span>
+<span id="cb56-339"><a href="#cb56-339" aria-hidden="true" tabindex="-1"></a>                <span class="fu">tabPanel</span>(<span class="st">"Which is best?"</span>, <span class="fu">br</span>(), <span class="fu">plotOutput</span>(<span class="st">"p_best"</span>, <span class="at">height =</span> <span class="dv">300</span>),</span>
+<span id="cb56-340"><a href="#cb56-340" aria-hidden="true" tabindex="-1"></a>                         <span class="fu">br</span>(), <span class="fu">plotOutput</span>(<span class="st">"p_diff"</span>, <span class="at">height =</span> <span class="dv">330</span>)),</span>
+<span id="cb56-341"><a href="#cb56-341" aria-hidden="true" tabindex="-1"></a>                <span class="fu">tabPanel</span>(<span class="st">"Households like this"</span>, <span class="fu">br</span>(), <span class="fu">plotOutput</span>(<span class="st">"p_group"</span>, <span class="at">height =</span> <span class="dv">400</span>)),</span>
+<span id="cb56-342"><a href="#cb56-342" aria-hidden="true" tabindex="-1"></a>                <span class="fu">tabPanel</span>(<span class="st">"How to read this"</span>, <span class="fu">br</span>(), <span class="fu">uiOutput</span>(<span class="st">"about"</span>))</span>
+<span id="cb56-343"><a href="#cb56-343" aria-hidden="true" tabindex="-1"></a>              )</span>
+<span id="cb56-344"><a href="#cb56-344" aria-hidden="true" tabindex="-1"></a>    )</span>
+<span id="cb56-345"><a href="#cb56-345" aria-hidden="true" tabindex="-1"></a>  )</span>
+<span id="cb56-346"><a href="#cb56-346" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb56-347"><a href="#cb56-347" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-348"><a href="#cb56-348" aria-hidden="true" tabindex="-1"></a><span class="do">## ------------------------------------------------------------</span></span>
+<span id="cb56-349"><a href="#cb56-349" aria-hidden="true" tabindex="-1"></a><span class="do">## 6. Server</span></span>
+<span id="cb56-350"><a href="#cb56-350" aria-hidden="true" tabindex="-1"></a><span class="do">## ------------------------------------------------------------</span></span>
+<span id="cb56-351"><a href="#cb56-351" aria-hidden="true" tabindex="-1"></a>server <span class="ot">&lt;-</span> <span class="cf">function</span>(input, output, session) {</span>
+<span id="cb56-352"><a href="#cb56-352" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb56-353"><a href="#cb56-353" aria-hidden="true" tabindex="-1"></a>  apply_preset <span class="ot">&lt;-</span> <span class="cf">function</span>(p) {</span>
+<span id="cb56-354"><a href="#cb56-354" aria-hidden="true" tabindex="-1"></a>    <span class="cf">for</span> (nm <span class="cf">in</span> <span class="fu">names</span>(p)) {</span>
+<span id="cb56-355"><a href="#cb56-355" aria-hidden="true" tabindex="-1"></a>      v <span class="ot">&lt;-</span> p[[nm]]</span>
+<span id="cb56-356"><a href="#cb56-356" aria-hidden="true" tabindex="-1"></a>      <span class="cf">if</span> (<span class="fu">is.logical</span>(v))        <span class="fu">updateCheckboxInput</span>(session, nm, <span class="at">value =</span> v)</span>
+<span id="cb56-357"><a href="#cb56-357" aria-hidden="true" tabindex="-1"></a>      <span class="cf">else</span> <span class="cf">if</span> (<span class="fu">is.character</span>(v)) <span class="fu">updateSelectInput</span>(session, nm, <span class="at">selected =</span> v)</span>
+<span id="cb56-358"><a href="#cb56-358" aria-hidden="true" tabindex="-1"></a>      <span class="cf">else</span>                      <span class="fu">updateSliderInput</span>(session, nm, <span class="at">value =</span> v)</span>
+<span id="cb56-359"><a href="#cb56-359" aria-hidden="true" tabindex="-1"></a>    }</span>
+<span id="cb56-360"><a href="#cb56-360" aria-hidden="true" tabindex="-1"></a>  }</span>
+<span id="cb56-361"><a href="#cb56-361" aria-hidden="true" tabindex="-1"></a>  <span class="fu">observeEvent</span>(input<span class="sc">$</span>p1, <span class="fu">apply_preset</span>(presets<span class="sc">$</span>single_sub))</span>
+<span id="cb56-362"><a href="#cb56-362" aria-hidden="true" tabindex="-1"></a>  <span class="fu">observeEvent</span>(input<span class="sc">$</span>p2, <span class="fu">apply_preset</span>(presets<span class="sc">$</span>family_ineligible))</span>
+<span id="cb56-363"><a href="#cb56-363" aria-hidden="true" tabindex="-1"></a>  <span class="fu">observeEvent</span>(input<span class="sc">$</span>p3, <span class="fu">apply_preset</span>(presets<span class="sc">$</span>family_prevention))</span>
+<span id="cb56-364"><a href="#cb56-364" aria-hidden="true" tabindex="-1"></a>  <span class="fu">observeEvent</span>(input<span class="sc">$</span>reset, <span class="fu">apply_preset</span>(defaults))</span>
+<span id="cb56-365"><a href="#cb56-365" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb56-366"><a href="#cb56-366" aria-hidden="true" tabindex="-1"></a>  hh_input <span class="ot">&lt;-</span> <span class="fu">reactive</span>({</span>
+<span id="cb56-367"><a href="#cb56-367" aria-hidden="true" tabindex="-1"></a>    <span class="fu">list</span>(<span class="at">eligible =</span> input<span class="sc">$</span>eligible, <span class="at">housing_status =</span> input<span class="sc">$</span>housing_status,</span>
+<span id="cb56-368"><a href="#cb56-368" aria-hidden="true" tabindex="-1"></a>         <span class="at">prior_residence =</span> input<span class="sc">$</span>prior_residence, <span class="at">children =</span> input<span class="sc">$</span>children,</span>
+<span id="cb56-369"><a href="#cb56-369" aria-hidden="true" tabindex="-1"></a>         <span class="at">spouse =</span> input<span class="sc">$</span>spouse, <span class="at">age =</span> input<span class="sc">$</span>age, <span class="at">female =</span> input<span class="sc">$</span>female,</span>
+<span id="cb56-370"><a href="#cb56-370" aria-hidden="true" tabindex="-1"></a>         <span class="at">race =</span> input<span class="sc">$</span>race, <span class="at">veteran =</span> input<span class="sc">$</span>veteran, <span class="at">income =</span> input<span class="sc">$</span>income,</span>
+<span id="cb56-371"><a href="#cb56-371" aria-hidden="true" tabindex="-1"></a>         <span class="at">calls =</span> input<span class="sc">$</span>calls, <span class="at">wait_days =</span> input<span class="sc">$</span>wait_days,</span>
+<span id="cb56-372"><a href="#cb56-372" aria-hidden="true" tabindex="-1"></a>         <span class="at">disabling =</span> input<span class="sc">$</span>disabling, <span class="at">phys_disab =</span> input<span class="sc">$</span>phys_disab,</span>
+<span id="cb56-373"><a href="#cb56-373" aria-hidden="true" tabindex="-1"></a>         <span class="at">chronic_health =</span> input<span class="sc">$</span>chronic_health, <span class="at">mental_health =</span> input<span class="sc">$</span>mental_health,</span>
+<span id="cb56-374"><a href="#cb56-374" aria-hidden="true" tabindex="-1"></a>         <span class="at">alcohol =</span> input<span class="sc">$</span>alcohol, <span class="at">drug =</span> input<span class="sc">$</span>drug, <span class="at">chronic_homeless =</span> input<span class="sc">$</span>chronic_homeless)</span>
+<span id="cb56-375"><a href="#cb56-375" aria-hidden="true" tabindex="-1"></a>  })</span>
+<span id="cb56-376"><a href="#cb56-376" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb56-377"><a href="#cb56-377" aria-hidden="true" tabindex="-1"></a>  draws <span class="ot">&lt;-</span> <span class="fu">reactive</span>(<span class="fu">household_draws</span>(<span class="fu">hh_input</span>()))</span>
+<span id="cb56-378"><a href="#cb56-378" aria-hidden="true" tabindex="-1"></a>  summ  <span class="ot">&lt;-</span> <span class="fu">reactive</span>(<span class="fu">summarize_draws</span>(<span class="fu">draws</span>()))</span>
+<span id="cb56-379"><a href="#cb56-379" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb56-380"><a href="#cb56-380" aria-hidden="true" tabindex="-1"></a>  output<span class="sc">$</span>recommendation <span class="ot">&lt;-</span> <span class="fu">renderUI</span>(<span class="fu">recommendation_html</span>(<span class="fu">draws</span>(), <span class="fu">summ</span>(), <span class="fu">hh_input</span>()))</span>
+<span id="cb56-381"><a href="#cb56-381" aria-hidden="true" tabindex="-1"></a>  output<span class="sc">$</span>p_density <span class="ot">&lt;-</span> <span class="fu">renderPlot</span>(<span class="fu">plot_density</span>(<span class="fu">draws</span>(), <span class="fu">summ</span>()))</span>
+<span id="cb56-382"><a href="#cb56-382" aria-hidden="true" tabindex="-1"></a>  output<span class="sc">$</span>p_best    <span class="ot">&lt;-</span> <span class="fu">renderPlot</span>(<span class="fu">plot_best</span>(<span class="fu">summ</span>()))</span>
+<span id="cb56-383"><a href="#cb56-383" aria-hidden="true" tabindex="-1"></a>  output<span class="sc">$</span>p_diff    <span class="ot">&lt;-</span> <span class="fu">renderPlot</span>(<span class="fu">plot_diff</span>(<span class="fu">draws</span>(), <span class="fu">summ</span>()))</span>
+<span id="cb56-384"><a href="#cb56-384" aria-hidden="true" tabindex="-1"></a>  output<span class="sc">$</span>p_group   <span class="ot">&lt;-</span> <span class="fu">renderPlot</span>(<span class="fu">plot_group</span>(<span class="fu">draws</span>(), <span class="fu">hh_input</span>()))</span>
+<span id="cb56-385"><a href="#cb56-385" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb56-386"><a href="#cb56-386" aria-hidden="true" tabindex="-1"></a>  output<span class="sc">$</span>summary_table <span class="ot">&lt;-</span> <span class="fu">renderTable</span>({</span>
+<span id="cb56-387"><a href="#cb56-387" aria-hidden="true" tabindex="-1"></a>    s <span class="ot">&lt;-</span> <span class="fu">summ</span>()</span>
+<span id="cb56-388"><a href="#cb56-388" aria-hidden="true" tabindex="-1"></a>    <span class="fu">tibble</span>(<span class="at">Service =</span> svc_name[s<span class="sc">$</span>service],</span>
+<span id="cb56-389"><a href="#cb56-389" aria-hidden="true" tabindex="-1"></a>           <span class="st">`</span><span class="at">Predicted reentry</span><span class="st">`</span> <span class="ot">=</span> <span class="fu">pct</span>(s<span class="sc">$</span>mean, <span class="dv">1</span>),</span>
+<span id="cb56-390"><a href="#cb56-390" aria-hidden="true" tabindex="-1"></a>           <span class="st">`</span><span class="at">95% interval</span><span class="st">`</span> <span class="ot">=</span> <span class="fu">paste0</span>(<span class="fu">pct</span>(s<span class="sc">$</span>lo, <span class="dv">1</span>), <span class="st">" to "</span>, <span class="fu">pct</span>(s<span class="sc">$</span>hi, <span class="dv">1</span>)),</span>
+<span id="cb56-391"><a href="#cb56-391" aria-hidden="true" tabindex="-1"></a>           <span class="st">`</span><span class="at">Chance it is best</span><span class="st">`</span> <span class="ot">=</span> <span class="fu">pct</span>(s<span class="sc">$</span>p_best),</span>
+<span id="cb56-392"><a href="#cb56-392" aria-hidden="true" tabindex="-1"></a>           <span class="st">`</span><span class="at">Approx. cost per household</span><span class="st">`</span> <span class="ot">=</span> <span class="fu">paste0</span>(<span class="st">"$"</span>, <span class="fu">formatC</span>(s<span class="sc">$</span>cost, <span class="at">format =</span> <span class="st">"d"</span>, <span class="at">big.mark =</span> <span class="st">","</span>)))</span>
+<span id="cb56-393"><a href="#cb56-393" aria-hidden="true" tabindex="-1"></a>  }, <span class="at">align =</span> <span class="st">"lrrrr"</span>)</span>
+<span id="cb56-394"><a href="#cb56-394" aria-hidden="true" tabindex="-1"></a>  </span>
+<span id="cb56-395"><a href="#cb56-395" aria-hidden="true" tabindex="-1"></a>  output<span class="sc">$</span>about <span class="ot">&lt;-</span> <span class="fu">renderUI</span>(<span class="fu">HTML</span>(<span class="st">"</span></span>
+<span id="cb56-396"><a href="#cb56-396" aria-hidden="true" tabindex="-1"></a><span class="st">    &lt;h4&gt;What the app does&lt;/h4&gt;</span></span>
+<span id="cb56-397"><a href="#cb56-397" aria-hidden="true" tabindex="-1"></a><span class="st">    &lt;p&gt;A BART model was fit once to 10,043 synthetic households. For the household you describe, the app sets the</span></span>
+<span id="cb56-398"><a href="#cb56-398" aria-hidden="true" tabindex="-1"></a><span class="st">    &lt;i&gt;service&lt;/i&gt; to each option in turn and asks the model for 1,000 plausible reentry probabilities (posterior draws).</span></span>
+<span id="cb56-399"><a href="#cb56-399" aria-hidden="true" tabindex="-1"></a><span class="st">    Everything on screen summarizes those draws.&lt;/p&gt;</span></span>
+<span id="cb56-400"><a href="#cb56-400" aria-hidden="true" tabindex="-1"></a><span class="st">    &lt;h4&gt;The recommendation&lt;/h4&gt;</span></span>
+<span id="cb56-401"><a href="#cb56-401" aria-hidden="true" tabindex="-1"></a><span class="st">    &lt;p&gt;The recommended service has the lowest average predicted reentry. The signal label reflects how often it is lowest across draws:</span></span>
+<span id="cb56-402"><a href="#cb56-402" aria-hidden="true" tabindex="-1"></a><span class="st">    80% or more is a clear signal, 55-80% is leaning, below 55% is a toss-up.&lt;/p&gt;</span></span>
+<span id="cb56-403"><a href="#cb56-403" aria-hidden="true" tabindex="-1"></a><span class="st">    &lt;h4&gt;What the model cannot know&lt;/h4&gt;</span></span>
+<span id="cb56-404"><a href="#cb56-404" aria-hidden="true" tabindex="-1"></a><span class="st">    &lt;ul&gt;</span></span>
+<span id="cb56-405"><a href="#cb56-405" aria-hidden="true" tabindex="-1"></a><span class="st">      &lt;li&gt;It adjusts only for the characteristics on this form (plus a few set to typical values). Unmeasured factors can bias the comparison.&lt;/li&gt;</span></span>
+<span id="cb56-406"><a href="#cb56-406" aria-hidden="true" tabindex="-1"></a><span class="st">      &lt;li&gt;BART shrinks subgroup differences toward the average, so real differences may be larger than shown.&lt;/li&gt;</span></span>
+<span id="cb56-407"><a href="#cb56-407" aria-hidden="true" tabindex="-1"></a><span class="st">      &lt;li&gt;Costs are rough averages implied by the paper's Table 3, and capacity limits are ignored.&lt;/li&gt;</span></span>
+<span id="cb56-408"><a href="#cb56-408" aria-hidden="true" tabindex="-1"></a><span class="st">      &lt;li&gt;Prevention is only compared for households marked eligible.&lt;/li&gt;</span></span>
+<span id="cb56-409"><a href="#cb56-409" aria-hidden="true" tabindex="-1"></a><span class="st">    &lt;/ul&gt;"</span>))</span>
+<span id="cb56-410"><a href="#cb56-410" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb56-411"><a href="#cb56-411" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb56-412"><a href="#cb56-412" aria-hidden="true" tabindex="-1"></a><span class="fu">shinyApp</span>(ui, server)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+</div>
+</section>
+<section id="questions-answers" class="level3">
+<h3 class="anchored" data-anchor-id="questions-answers">Questions &amp; Answers</h3>
+<p><strong>1</strong>. Click “Reset to defaults”, then click “Single adult, health + substance”. Which service does the app recommend, what is its predicted reentry, and how clear is it which service is most appropriate?</p>
+<p>The app recommends Transitional Housing, with a predicted reentry of 67% (95% interval 54% to 78%), compared with 72% under Rapid Re-Housing and 77% under Emergency Shelter. It is a clear signal: TH had the lowest predicted reentry in 81% of the 1,000 posterior draws. Even so, the gap with RRH is not certain, since the interval for the difference (−4.7 to +15.6 percentage points) includes zero.</p>
+<p><strong>2.</strong> Now click <strong>“Family, not eligible”</strong>. Is the recommended service the same as in Question 1? Name two household characteristics that differ between the two presets and that might explain the change.</p>
+<p>No.&nbsp;For “Family, not eligible, the app is leaning toward Rapid Re-Housing (predicted reentry 43.4%, 95% interval 33.8% to 53.7%), which was best in 78% of the posterior draws, compared with 46.7% under Transitional Housing. In Question 1 the recommendation was Transitional Housing. Two characteristics that differ and could explain the change: (1) the family has 2 children while the single adult has none, and (2) the single adult has a disabling condition, a mental health problem, a drug problem, and is chronically homeless, while the family has none of these. The family also has a higher income ($1,200 vs $300 per month). This matches the”Households like this” result: for this group the average TH minus RRH effect is +2.2 percentage points, which favors RRH.</p>
+<p><strong>3.</strong> Click <strong>“Family at risk (eligible)”</strong>. Which service is recommended? Why is Homelessness Prevention shown for this household but not for the first two?</p>
+<p>The app recommends Homelessness Prevention with a clear signal: predicted reentry 10.7% (95% interval 7.7% to 13.8%), compared with 13.2% under Rapid Re-Housing, and Prevention was best in 83% of draws. It is also the cheapest option (about $146 per household). Prevention is shown only for this household because it is marked “Eligible for Homelessness Prevention.” This household is at imminent risk of losing a rental it currently has, so it has stable prior housing to protect. The first two households are already homeless, so Prevention is not an option for them and the app compares only ES, TH and RRH.</p>
+<p><strong>4.</strong> Start from the “Single adult, health + substance” preset and change <strong>one</strong> thing (for example, turn off the drug abuse checkbox or raise income). Report what changed in the recommendation, the predicted reentry, and the “chance it is best.”</p>
+<p>I raised monthly income from $300 to $1,000 and left everything else the same. The recommendation did not change: it is still Transitional Housing with a clear signal. TH’s predicted reentry dropped only slightly, from 67.2% to 66.1% (95% interval 51.9% to 77.5%), and its chance of being best stayed at 81%. RRH (71.8% → 70.8%) and ES (77.3% → 76.4%) also dropped by about one point each. So for this household, income barely matters. The health and substance factors (disability, mental health, drug use, chronic homelessness) drive both the high reentry risk and the advantage of TH.</p>
+<p><strong>5.</strong> In the “Predicted reentry” table, pick one service and interpret its 95% interval in a sentence a program director would understand.</p>
+<p>For Transitional Housing, the 95% interval is 54.1% to 78.0%. In plain terms: for a household like this one, our best estimate is that somewhere between about 54 and 78 out of every 100 would need homeless services again within 2 years if they receive Transitional Housing, with about 67 being the most likely.</p>
+<p><strong>6.</strong> Reset to default. Look at the density plot on the “Predicted reentry” tab. What does it mean when two curves overlap a lot?</p>
+<p>When two curves overlap a lot, the model cannot clearly tell the two services apart for this household. Many of the plausible reentry probabilities are shared by both services, so the difference between them is uncertain and could go either way.</p>
+<p><strong>7.</strong> Explain the difference between “Predicted reentry” and “Chance it is best.”</p>
+<p>“Predicted reentry” is the average probability that the household returns to homeless services within 2 years under that service. “Chance it is best” is the share of the 1,000 posterior draws in which that service has the lowest reentry of all options. For example, TH’s predicted reentry (67.2%) is only a few points lower than RRH’s (71.8%), but TH is best in 81% of draws. The first is about how good a service is. The second is about how confident we are that it beats the others.</p>
+<p>8.Click “Single adult, health + substance.” The app recommends Transitional Housing and shows a Cost note.</p>
+<ol type="a">
+<li><p>In your own words, what does the cost note say? <strong>8a.</strong> Rapid Re-Housing is about $613 cheaper per household than Transitional Housing. The model expects TH to do a little better, but the interval for the difference includes zero, so we cannot rule out that RRH works about as well for this household.</p></li>
+<li><p>Using the table on the “Predicted reentry” tab, compare Transitional Housing with Rapid Re-Housing. How much more does TH cost per household, and how much lower is its predicted reentry?</p></li>
+</ol>
+<p><strong>8b.</strong> TH costs about $1,414 per household and RRH about $800, so TH costs about $614 more. TH’s predicted reentry is 67.2% vs 71.8% for RRH, about 4.6 percentage points lower (the app’s estimate of the difference is 4.7 points).</p>
+<ol start="3" type="a">
+<li>Suppose a program serves 100 households like this one. About how much extra would it spend on TH instead of RRH, and about how many fewer households would return to services? Divide to get the approximate cost per avoided reentry.</li>
+</ol>
+<p><strong>8c.</strong> For 100 households, TH would cost about 100 × $614 ≈ $61,400 extra. With a difference of about 4.7 percentage points, about 4 to 5 fewer households would return to services. That is roughly $61,400 / 4.7 ≈ $13,000 per avoided reentry.</p>
+<ol start="4" type="a">
+<li>Would you recommend the cheaper service? Explain using both the cost and the 95% interval for the difference (hint: look at the “Which is best?” tab).</li>
+</ol>
+<p><strong>8d.</strong> It depends on the program’s priorities, and I would lean toward RRH when the budget is tight. The model puts an 82% probability on TH being better, but the 95% interval for the difference (−4.7 to +15.6 percentage points) includes zero, so the advantage is uncertain. Paying about $13,000 for each avoided reentry may be worth it if preventing a return to homelessness is the top priority. Otherwise, RRH serves more households with the same money and might work just as well.</p>
+<p><strong>9.</strong> On the “Households like this” tab, compare the curve for your household with the group average. Why is the group curve narrower, and what does the dashed line at zero tell you?</p>
+<p>The group curve (households with the same eligibility, family and comorbidity profile) is centered around −4.1 percentage points with a 95% interval of −12.3 to +4.3. It is narrower than the curve for this one household because it averages over 570 households, and averaging cancels out much of the individual-level uncertainty. The dashed line at zero means “no difference between TH and RRH.” Most of both curves lies to the left of zero, which favors TH, but both cross zero, so we cannot be sure TH is better.</p>
+</section>
+
+</main>
+<!-- /main column -->
+<script id="quarto-html-after-body" type="application/javascript">
+  window.document.addEventListener("DOMContentLoaded", function (event) {
+    const icon = "";
+    const anchorJS = new window.AnchorJS();
+    anchorJS.options = {
+      placement: 'right',
+      icon: icon
+    };
+    anchorJS.add('.anchored');
+    const isCodeAnnotation = (el) => {
+      for (const clz of el.classList) {
+        if (clz.startsWith('code-annotation-')) {                     
+          return true;
+        }
+      }
+      return false;
+    }
+    const onCopySuccess = function(e) {
+      // button target
+      const button = e.trigger;
+      // don't keep focus
+      button.blur();
+      // flash "checked"
+      button.classList.add('code-copy-button-checked');
+      var currentTitle = button.getAttribute("title");
+      button.setAttribute("title", "Copied!");
+      let tooltip;
+      if (window.bootstrap) {
+        button.setAttribute("data-bs-toggle", "tooltip");
+        button.setAttribute("data-bs-placement", "left");
+        button.setAttribute("data-bs-title", "Copied!");
+        tooltip = new bootstrap.Tooltip(button, 
+          { trigger: "manual", 
+            customClass: "code-copy-button-tooltip",
+            offset: [0, -8]});
+        tooltip.show();    
+      }
+      setTimeout(function() {
+        if (tooltip) {
+          tooltip.hide();
+          button.removeAttribute("data-bs-title");
+          button.removeAttribute("data-bs-toggle");
+          button.removeAttribute("data-bs-placement");
+        }
+        button.setAttribute("title", currentTitle);
+        button.classList.remove('code-copy-button-checked');
+      }, 1000);
+      // clear code selection
+      e.clearSelection();
+    }
+    const getTextToCopy = function(trigger) {
+      const outerScaffold = trigger.parentElement.cloneNode(true);
+      const codeEl = outerScaffold.querySelector('code');
+      for (const childEl of codeEl.children) {
+        if (isCodeAnnotation(childEl)) {
+          childEl.remove();
+        }
+      }
+      return codeEl.innerText;
+    }
+    const clipboard = new window.ClipboardJS('.code-copy-button:not([data-in-quarto-modal])', {
+      text: getTextToCopy
+    });
+    clipboard.on('success', onCopySuccess);
+    if (window.document.getElementById('quarto-embedded-source-code-modal')) {
+      const clipboardModal = new window.ClipboardJS('.code-copy-button[data-in-quarto-modal]', {
+        text: getTextToCopy,
+        container: window.document.getElementById('quarto-embedded-source-code-modal')
+      });
+      clipboardModal.on('success', onCopySuccess);
+    }
+      var localhostRegex = new RegExp(/^(?:http|https):\/\/localhost\:?[0-9]*\//);
+      var mailtoRegex = new RegExp(/^mailto:/);
+        var filterRegex = new RegExp('/' + window.location.host + '/');
+      var isInternal = (href) => {
+          return filterRegex.test(href) || localhostRegex.test(href) || mailtoRegex.test(href);
+      }
+      // Inspect non-navigation links and adorn them if external
+     var links = window.document.querySelectorAll('a[href]:not(.nav-link):not(.navbar-brand):not(.toc-action):not(.sidebar-link):not(.sidebar-item-toggle):not(.pagination-link):not(.no-external):not([aria-hidden]):not(.dropdown-item):not(.quarto-navigation-tool):not(.about-link)');
+      for (var i=0; i<links.length; i++) {
+        const link = links[i];
+        if (!isInternal(link.href)) {
+          // undo the damage that might have been done by quarto-nav.js in the case of
+          // links that we want to consider external
+          if (link.dataset.originalHref !== undefined) {
+            link.href = link.dataset.originalHref;
+          }
+        }
+      }
+    function tippyHover(el, contentFn, onTriggerFn, onUntriggerFn) {
+      const config = {
+        allowHTML: true,
+        maxWidth: 500,
+        delay: 100,
+        arrow: false,
+        appendTo: function(el) {
+            return el.parentElement;
+        },
+        interactive: true,
+        interactiveBorder: 10,
+        theme: 'quarto',
+        placement: 'bottom-start',
+      };
+      if (contentFn) {
+        config.content = contentFn;
+      }
+      if (onTriggerFn) {
+        config.onTrigger = onTriggerFn;
+      }
+      if (onUntriggerFn) {
+        config.onUntrigger = onUntriggerFn;
+      }
+      window.tippy(el, config); 
+    }
+    const noterefs = window.document.querySelectorAll('a[role="doc-noteref"]');
+    for (var i=0; i<noterefs.length; i++) {
+      const ref = noterefs[i];
+      tippyHover(ref, function() {
+        // use id or data attribute instead here
+        let href = ref.getAttribute('data-footnote-href') || ref.getAttribute('href');
+        try { href = new URL(href).hash; } catch {}
+        const id = href.replace(/^#\/?/, "");
+        const note = window.document.getElementById(id);
+        if (note) {
+          return note.innerHTML;
+        } else {
+          return "";
+        }
+      });
+    }
+    const xrefs = window.document.querySelectorAll('a.quarto-xref');
+    const processXRef = (id, note) => {
+      // Strip column container classes
+      const stripColumnClz = (el) => {
+        el.classList.remove("page-full", "page-columns");
+        if (el.children) {
+          for (const child of el.children) {
+            stripColumnClz(child);
+          }
+        }
+      }
+      stripColumnClz(note)
+      if (id === null || id.startsWith('sec-')) {
+        // Special case sections, only their first couple elements
+        const container = document.createElement("div");
+        if (note.children && note.children.length > 2) {
+          container.appendChild(note.children[0].cloneNode(true));
+          for (let i = 1; i < note.children.length; i++) {
+            const child = note.children[i];
+            if (child.tagName === "P" && child.innerText === "") {
+              continue;
+            } else {
+              container.appendChild(child.cloneNode(true));
+              break;
+            }
+          }
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(container);
+          }
+          return container.innerHTML
+        } else {
+          if (window.Quarto?.typesetMath) {
+            window.Quarto.typesetMath(note);
+          }
+          return note.innerHTML;
+        }
+      } else {
+        // Remove any anchor links if they are present
+        const anchorLink = note.querySelector('a.anchorjs-link');
+        if (anchorLink) {
+          anchorLink.remove();
+        }
+        if (window.Quarto?.typesetMath) {
+          window.Quarto.typesetMath(note);
+        }
+        if (note.classList.contains("callout")) {
+          return note.outerHTML;
+        } else {
+          return note.innerHTML;
+        }
+      }
+    }
+    for (var i=0; i<xrefs.length; i++) {
+      const xref = xrefs[i];
+      tippyHover(xref, undefined, function(instance) {
+        instance.disable();
+        let url = xref.getAttribute('href');
+        let hash = undefined; 
+        if (url.startsWith('#')) {
+          hash = url;
+        } else {
+          try { hash = new URL(url).hash; } catch {}
+        }
+        if (hash) {
+          const id = hash.replace(/^#\/?/, "");
+          const note = window.document.getElementById(id);
+          if (note !== null) {
+            try {
+              const html = processXRef(id, note.cloneNode(true));
+              instance.setContent(html);
+            } finally {
+              instance.enable();
+              instance.show();
+            }
+          } else {
+            // See if we can fetch this
+            fetch(url.split('#')[0])
+            .then(res => res.text())
+            .then(html => {
+              const parser = new DOMParser();
+              const htmlDoc = parser.parseFromString(html, "text/html");
+              const note = htmlDoc.getElementById(id);
+              if (note !== null) {
+                const html = processXRef(id, note);
+                instance.setContent(html);
+              } 
+            }).finally(() => {
+              instance.enable();
+              instance.show();
+            });
+          }
+        } else {
+          // See if we can fetch a full url (with no hash to target)
+          // This is a special case and we should probably do some content thinning / targeting
+          fetch(url)
+          .then(res => res.text())
+          .then(html => {
+            const parser = new DOMParser();
+            const htmlDoc = parser.parseFromString(html, "text/html");
+            const note = htmlDoc.querySelector('main.content');
+            if (note !== null) {
+              // This should only happen for chapter cross references
+              // (since there is no id in the URL)
+              // remove the first header
+              if (note.children.length > 0 && note.children[0].tagName === "HEADER") {
+                note.children[0].remove();
+              }
+              const html = processXRef(null, note);
+              instance.setContent(html);
+            } 
+          }).finally(() => {
+            instance.enable();
+            instance.show();
+          });
+        }
+      }, function(instance) {
+      });
+    }
+        let selectedAnnoteEl;
+        const selectorForAnnotation = ( cell, annotation) => {
+          let cellAttr = 'data-code-cell="' + cell + '"';
+          let lineAttr = 'data-code-annotation="' +  annotation + '"';
+          const selector = 'span[' + cellAttr + '][' + lineAttr + ']';
+          return selector;
+        }
+        const selectCodeLines = (annoteEl) => {
+          const doc = window.document;
+          const targetCell = annoteEl.getAttribute("data-target-cell");
+          const targetAnnotation = annoteEl.getAttribute("data-target-annotation");
+          const annoteSpan = window.document.querySelector(selectorForAnnotation(targetCell, targetAnnotation));
+          const lines = annoteSpan.getAttribute("data-code-lines").split(",");
+          const lineIds = lines.map((line) => {
+            return targetCell + "-" + line;
+          })
+          let top = null;
+          let height = null;
+          let parent = null;
+          if (lineIds.length > 0) {
+              //compute the position of the single el (top and bottom and make a div)
+              const el = window.document.getElementById(lineIds[0]);
+              top = el.offsetTop;
+              height = el.offsetHeight;
+              parent = el.parentElement.parentElement;
+            if (lineIds.length > 1) {
+              const lastEl = window.document.getElementById(lineIds[lineIds.length - 1]);
+              const bottom = lastEl.offsetTop + lastEl.offsetHeight;
+              height = bottom - top;
+            }
+            if (top !== null && height !== null && parent !== null) {
+              // cook up a div (if necessary) and position it 
+              let div = window.document.getElementById("code-annotation-line-highlight");
+              if (div === null) {
+                div = window.document.createElement("div");
+                div.setAttribute("id", "code-annotation-line-highlight");
+                div.style.position = 'absolute';
+                parent.appendChild(div);
+              }
+              div.style.top = top - 2 + "px";
+              div.style.height = height + 4 + "px";
+              div.style.left = 0;
+              let gutterDiv = window.document.getElementById("code-annotation-line-highlight-gutter");
+              if (gutterDiv === null) {
+                gutterDiv = window.document.createElement("div");
+                gutterDiv.setAttribute("id", "code-annotation-line-highlight-gutter");
+                gutterDiv.style.position = 'absolute';
+                const codeCell = window.document.getElementById(targetCell);
+                const gutter = codeCell.querySelector('.code-annotation-gutter');
+                gutter.appendChild(gutterDiv);
+              }
+              gutterDiv.style.top = top - 2 + "px";
+              gutterDiv.style.height = height + 4 + "px";
+            }
+            selectedAnnoteEl = annoteEl;
+          }
+        };
+        const unselectCodeLines = () => {
+          const elementsIds = ["code-annotation-line-highlight", "code-annotation-line-highlight-gutter"];
+          elementsIds.forEach((elId) => {
+            const div = window.document.getElementById(elId);
+            if (div) {
+              div.remove();
+            }
+          });
+          selectedAnnoteEl = undefined;
+        };
+          // Handle positioning of the toggle
+      window.addEventListener(
+        "resize",
+        throttle(() => {
+          elRect = undefined;
+          if (selectedAnnoteEl) {
+            selectCodeLines(selectedAnnoteEl);
+          }
+        }, 10)
+      );
+      function throttle(fn, ms) {
+      let throttle = false;
+      let timer;
+        return (...args) => {
+          if(!throttle) { // first call gets through
+              fn.apply(this, args);
+              throttle = true;
+          } else { // all the others get throttled
+              if(timer) clearTimeout(timer); // cancel #2
+              timer = setTimeout(() => {
+                fn.apply(this, args);
+                timer = throttle = false;
+              }, ms);
+          }
+        };
+      }
+        // Attach click handler to the DT
+        const annoteDls = window.document.querySelectorAll('dt[data-target-cell]');
+        for (const annoteDlNode of annoteDls) {
+          annoteDlNode.addEventListener('click', (event) => {
+            const clickedEl = event.target;
+            if (clickedEl !== selectedAnnoteEl) {
+              unselectCodeLines();
+              const activeEl = window.document.querySelector('dt[data-target-cell].code-annotation-active');
+              if (activeEl) {
+                activeEl.classList.remove('code-annotation-active');
+              }
+              selectCodeLines(clickedEl);
+              clickedEl.classList.add('code-annotation-active');
+            } else {
+              // Unselect the line
+              unselectCodeLines();
+              clickedEl.classList.remove('code-annotation-active');
+            }
+          });
+        }
+    const findCites = (el) => {
+      const parentEl = el.parentElement;
+      if (parentEl) {
+        const cites = parentEl.dataset.cites;
+        if (cites) {
+          return {
+            el,
+            cites: cites.split(' ')
+          };
+        } else {
+          return findCites(el.parentElement)
+        }
+      } else {
+        return undefined;
+      }
+    };
+    var bibliorefs = window.document.querySelectorAll('a[role="doc-biblioref"]');
+    for (var i=0; i<bibliorefs.length; i++) {
+      const ref = bibliorefs[i];
+      const citeInfo = findCites(ref);
+      if (citeInfo) {
+        tippyHover(citeInfo.el, function() {
+          var popup = window.document.createElement('div');
+          citeInfo.cites.forEach(function(cite) {
+            var citeDiv = window.document.createElement('div');
+            citeDiv.classList.add('hanging-indent');
+            citeDiv.classList.add('csl-entry');
+            var biblioDiv = window.document.getElementById('ref-' + cite);
+            if (biblioDiv) {
+              citeDiv.innerHTML = biblioDiv.innerHTML;
+            }
+            popup.appendChild(citeDiv);
+          });
+          return popup.innerHTML;
+        });
+      }
+    }
+  });
+  </script>
+</div> <!-- /content -->
+
+
+
+
+</body></html>

@@ -13,6 +13,7 @@ library(tidyverse)
 library(bayesrules)
 library(e1071)
 library(janitor)
+library(rstanarm)
 ```
 
 ### Data
@@ -122,7 +123,18 @@ weather %>%
 
 ### What does this model tell us and not tell us?
 
-- 
+**What it tells us**
+
+- It gives a classification (rain / no rain) for each day, based on which class is more probable given the features.
+- The model output shows how the features differ by class. For example, the mean 9 a.m. humidity is higher on days followed by rain than on days that were not.
+- The confusion matrices show how well each model classifies. With humidity9am alone, the model catches only 12.4% of rainy days (23 of 186) but correctly calls 98.2% of dry days. Its overall accuracy is 82.2%, barely better than the 81.4% we would get by always predicting "no rain." With all features, it catches 61.3% of rainy days (114 of 186) while still correctly calling 89.8% of dry days (accuracy 84.5%). The extra features, especially humidity3pm and raintoday, greatly improve sensitivity.
+
+**What it does not tell us**
+
+- It does not give a slope or effect size. We cannot say "each extra point of humidity raises the chance of rain by X," as logistic regression can.
+- It assumes the features are independent given the class. humidity9am and humidity3pm are clearly related, so this assumption is violated, and the probabilities may be overconfident.
+- We evaluated it on the same data we trained it on, so the accuracy is likely too optimistic. Cross-validation would give a fairer estimate.
+- It does not show uncertainty about the model itself, and it does not show cause and effect.
 
 ### Logistic Regression
 
@@ -905,3 +917,9 @@ server <- function(input, output, session) {
 shinyApp(ui, server)
 
 ```
+
+**Posterior for humidity (median 0.0481):** each additional percentage point of 9 a.m. humidity multiplies the odds of rain tomorrow by about e\^0.0481 = 1.049, an increase of roughly 4.9%. There is an 80% posterior probability that the multiplier is between e\^0.0415 = 1.042 and e\^0.0549 = 1.056, which means an increase of about 4.2% to 5.6% per point.
+
+This is almost identical to the frequentist estimate (0.0476, multiplier 1.049). With 1,000 days of data, the data outweigh the prior. Unlike the confidence interval, the credible interval can be read directly: given the data and the prior, there is an 80% chance that the true effect falls in this range.
+
+**MCMC diagnostics:** all Rhat values are about 1.00, and n_eff is above 7,800 for every parameter. The chains converged, and the simulation is reliable.

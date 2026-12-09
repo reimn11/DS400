@@ -112,7 +112,7 @@ spotify_valence_popularity_model <- stan_glmer(
 ```
 
 | Piece | What it does |
-|----|----|
+|------------------------------------|------------------------------------|
 | `stan_glmer(...)` | Fits a Bayesian multilevel (mixed-effects) regression with Stan, from the `rstanarm` package. |
 | `popularity ~ valence` | The fixed part: popularity changes linearly with valence, with one shared slope β₁ for all artists. |
 | `+ (1 | artist)` | The random intercept. Each artist gets their own baseline shift b₀ⱼ, drawn from a common distribution with SD σ₀. The `1` means intercept only. `(valence | artist)` would also give each artist their own valence slope. |
@@ -187,3 +187,7 @@ tidy_summary_2 <- tidy(spotify_playlist_popularity_model, effects = "fixed",
                        conf.int = TRUE, conf.level = 0.80)
 tidy_summary_2
 ```
+
+After accounting for differences in baseline popularity between artists, n_playlists has a clear positive association with popularity. Comparing songs by the same artist, each additional curated playlist is associated with about 1.56 more popularity points (80% CI: 1.35 to 1.78). The whole interval is well above 0, so we are fairly confident the relationship is positive. The intercept (32.0) is the expected popularity of a song on 0 playlists for a typical artist.
+
+This contrasts with the complete-pooling plot (R = -0.04, p = 0.45), which showed no relationship. The pooled view mixes two opposing patterns: between artists, genres with lower average popularity (e.g., EDM, rock) have more niche playlists, while within each artist, more popular songs get more playlists. The random intercept (1 \| artist) separates these, so the hierarchical model reveals the within-artist relationship that pooling hid.
